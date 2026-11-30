@@ -911,8 +911,16 @@ const Pago = ({
   const fondoRojo = "linear-gradient(#F9DDDD, #F6BDBD)";
 
   // INTERFAZ DEL REGISTRO DE PAGOS
-  return (
-    <div style={estilos.contenedor}>
+return (
+    <div style={{
+      position: "fixed",
+      inset: 0,
+      zIndex: 9999,
+      background: "#FFFFFF",
+      overflowY: "auto",
+      overflowX: "hidden"
+    }}>
+      <div style={estilos.contenedor}>
 
       {/* ENCABEZADO */}
       <div style={estilos.encabezado}>
@@ -1769,6 +1777,7 @@ const Pago = ({
                 : "Confirmar pago"}
           </button>
         </div>
+      </div>
       </div>
     </div>
   );
