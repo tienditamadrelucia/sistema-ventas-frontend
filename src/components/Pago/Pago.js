@@ -33,12 +33,105 @@ function convertirMonto(valor) {
 }
 
 // MONEDAS DISPONIBLES
+
 const MONEDAS = [
-  { id: "USD", icono: "🇺🇸", nombre: "DÓLARES", simbolo: "$" },
-  { id: "COP", icono: "🇨🇴", nombre: "PESOS", simbolo: "COP" },
-  { id: "BS", icono: "🇻🇪", nombre: "BOLÍVARES", simbolo: "Bs." },
-  { id: "USDT", icono: "◆", nombre: "BINANCE", simbolo: "USDT" }
+  { id: "USD", bandera: "us", nombre: "Dólares", simbolo: "$" },
+  { id: "COP", bandera: "co", nombre: "Pesos", simbolo: "COP" },
+  { id: "BS", bandera: "ve", nombre: "Bolívares", simbolo: "Bs." },
+  { id: "USDT", bandera: null, nombre: "Binance", simbolo: "USDT" }
 ];
+
+function IconoMoneda({ moneda, tamano = 46 }) {
+  const pais = MONEDAS.find(m => m.id === moneda);
+
+  if (moneda === "USDT") {
+    return (
+      <svg width={tamano} height={tamano} viewBox="0 0 48 48">
+        <circle cx="24" cy="24" r="24" fill="#171717"/>
+        <g fill="#F3BA2F">
+          <path d="M24 7 34 17 29 22 24 17 19 22 14 17Z"/>
+          <path d="M24 41 14 31 19 26 24 31 29 26 34 31Z"/>
+          <path d="M7 24 12 19 17 24 12 29Z"/>
+          <path d="M31 24 36 19 41 24 36 29Z"/>
+          <path d="M19 24 24 19 29 24 24 29Z"/>
+        </g>
+      </svg>
+    );
+  }
+
+  if (!pais?.bandera) return null;
+
+  return (
+    <img
+      src={`https://flagcdn.com/w160/${pais.bandera}.png`}
+      alt={pais.nombre}
+      style={{
+        width: tamano,
+        height: tamano,
+        borderRadius: "50%",
+        objectFit: "cover",
+        border: "1px solid #DDDDDD",
+        verticalAlign: "middle"
+      }}
+    />
+  );
+}
+
+// ICONOS DE LA INTERFAZ
+function Icono({ tipo, tamano = 24 }) {
+  const trazos = {
+    carrito: <>
+      <path d="M2 3h3l4 13h11l3-10H6"/>
+      <circle cx="10" cy="21" r="1.5"/>
+      <circle cx="19" cy="21" r="1.5"/>
+    </>,
+    tienda: <>
+      <path d="M3 10 5 3h14l2 7"/>
+      <path d="M4 10v11h16V10M9 21v-7h6v7"/>
+      <path d="M3 10h18M8 3l-1 7M16 3l1 7"/>
+    </>,
+    agregar: <>
+      <circle cx="12" cy="12" r="10"/>
+      <path d="M12 6v12M6 12h12"/>
+    </>,
+    papelera: <>
+      <path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/>
+    </>,
+    volver: <>
+      <path d="m10 5-7 7 7 7M3 12h18"/>
+    </>,
+    editar: <>
+      <path d="m4 16 12-12 4 4L8 20H4Z"/>
+      <path d="m13 7 4 4"/>
+    </>,
+    caja: <>
+      <rect x="8" y="2" width="12" height="6" rx="1"/>
+      <path d="M14 8v3M5 11h14l3 7H2ZM2 18v4h20v-4"/>
+      <path d="M6 14h2M11 14h2M16 14h2M10 20h4"/>
+    </>,
+    correcto: <>
+      <circle cx="12" cy="12" r="10"/>
+      <path d="m7 12 3 3 7-7"/>
+    </>
+  };
+
+  return (
+    <svg
+      width={tamano}
+      height={tamano}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      style={{ verticalAlign: "middle", flexShrink: 0 }}
+      aria-hidden="true"
+    >
+      {trazos[tipo]}
+    </svg>
+  );
+}
 
 // MÉTODOS DE PAGO POR MONEDA
 const METODOS = {
@@ -711,226 +804,221 @@ const Pago = ({
     }
   };
 
+  
   // ESTILOS GENERALES
   const estilos = {
     contenedor: {
-      background: "#FFFFFF",
-      borderRadius: 12,
-      overflow: "hidden",
-      width: "100%",
-      maxWidth: 1100,
-      margin: "auto",
-      color: "#333333",
-      fontFamily: "Arial, sans-serif",
-      boxShadow: "0 4px 20px #00000020"
+      background: "#FFFFFF", borderRadius: 8,
+      width: "100%", maxWidth: 1500, margin: "auto",
+      color: "#171717", fontFamily: "Arial, sans-serif",
+      boxSizing: "border-box", overflow: "hidden"
     },
     encabezado: {
-      background: colorPrincipal,
-      color: "#FFFFFF",
-      padding: "15px 20px",
-      display: "flex",
-      alignItems: "center",
+      background: "linear-gradient(110deg, #713514, #5A2D16)",
+      color: "#FFFFFF", padding: "8px 18px",
+      display: "flex", alignItems: "center",
       justifyContent: "space-between"
     },
-    contenido: {
-      padding: 18
-    },
-    seccion: {
-      border: "1px solid #DDDDDD",
-      borderRadius: 9,
-      padding: 14,
-      marginBottom: 14,
-      background: "#FFFFFF"
-    },
+    contenido: { padding: "6px 14px 12px" },
+    seccion: { marginBottom: 8 },
     tituloSeccion: {
-      fontSize: 14,
-      fontWeight: "bold",
-      color: colorPrincipal,
-      marginBottom: 12
+      fontSize: 19, fontWeight: "bold",
+      color: "#171717", marginBottom: 5,
+      display: "flex", alignItems: "center", gap: 8
+    },
+    numero: {
+      display: "inline-flex", alignItems: "center",
+      justifyContent: "center", width: 29, height: 29,
+      borderRadius: "50%", background: colorPrincipal,
+      color: "#FFFFFF", fontSize: 19, flexShrink: 0
     },
     etiqueta: {
-      display: "block",
-      fontSize: 12,
-      fontWeight: "bold",
-      color: "#555555",
-      marginBottom: 5
+      display: "block", fontSize: 13,
+      fontWeight: "bold", marginBottom: 3
     },
     campo: {
-      width: "100%",
-      height: 40,
-      padding: "8px 10px",
-      border: "1px solid #CCCCCC",
-      borderRadius: 6,
-      fontSize: 15,
-      background: "#FFFFFF",
-      boxSizing: "border-box",
-      color: "#333333"
+      width: "100%", height: 38, padding: "4px 10px",
+      border: "2px solid #CCCCCC", borderRadius: 7,
+      fontSize: 17, fontWeight: "bold",
+      background: "#FFFFFF", color: "#171717",
+      boxSizing: "border-box"
     },
     boton: {
-      border: "none",
-      borderRadius: 6,
-      padding: "11px 18px",
-      fontSize: 13,
+      display: "inline-flex", alignItems: "center",
+      justifyContent: "center", gap: 9,
+      border: "none", borderRadius: 8,
+      padding: "8px 16px", fontSize: 18,
       fontWeight: "bold",
       cursor: guardando ? "not-allowed" : "pointer"
     },
     tabla: {
-      width: "100%",
-      borderCollapse: "collapse",
-      fontSize: 13
+      width: "100%", borderCollapse: "collapse",
+      fontSize: 14
     },
     th: {
-      background: colorSede,
-      color: colorPrincipal,
-      padding: "11px 8px",
-      textAlign: "left",
-      borderBottom: "1px solid #CCCCCC",
-      whiteSpace: "nowrap"
+      background: colorSede, color: "#171717",
+      padding: "5px 7px", textAlign: "center",
+      border: "1px solid #D8C5B4",
+      whiteSpace: "nowrap", fontWeight: "bold"
     },
     td: {
-      background: "#FFFFFF",
-      padding: "11px 8px",
-      borderBottom: "1px solid #EEEEEE",
+      background: "#FFFFFF", padding: "5px 7px",
+      border: "1px solid #E5E0DC",
       verticalAlign: "middle"
     },
     filaResumen: {
-      display: "flex",
-      justifyContent: "space-between",
-      alignItems: "center",
-      gap: 10,
-      padding: "7px 0",
-      fontSize: 13
+      display: "flex", justifyContent: "space-between",
+      alignItems: "center", gap: 8,
+      padding: "4px 8px", fontSize: 15
     }
   };
 
   const estiloMoneda = moneda => ({
     border: monedaSeleccionada === moneda
-      ? `2px solid ${colorPrincipal}`
-      : "2px solid #DDDDDD",
+      ? `2px solid ${moneda === "USDT" ? "#E5A000" : colorPrincipal}`
+      : "2px solid #CCCCCC",
     background: monedaSeleccionada === moneda
-      ? colorSede
-      : "#FFFFFF",
-    borderRadius: 9,
-    padding: "12px 6px",
+      ? moneda === "USDT"
+        ? "linear-gradient(#FFF9E5, #FFE9A1)"
+        : colorSede
+      : "linear-gradient(#FFFFFF, #F3F3F3)",
+    borderRadius: 12, padding: "5px 4px",
     cursor: guardando ? "not-allowed" : "pointer",
-    textAlign: "center",
-    color: colorPrincipal,
-    minHeight: 90,
-    width: "100%"
+    textAlign: "center", color: "#171717",
+    minHeight: 91, width: "100%",
+    display: "flex", flexDirection: "column",
+    alignItems: "center", justifyContent: "center",
+    gap: 2
   });
 
   const estiloMetodo = metodo => ({
     ...estilos.boton,
     border: metodoSeleccionado === metodo
-      ? `2px solid ${colorPrincipal}`
-      : "2px solid #DDDDDD",
+      ? `2px solid ${monedaSeleccionada === "USDT" ? "#E5A000" : colorPrincipal}`
+      : "2px solid #CCCCCC",
     background: metodoSeleccionado === metodo
-      ? colorSede
-      : "#FFFFFF",
+      ? monedaSeleccionada === "USDT"
+        ? "linear-gradient(#FFF9E5, #FFE9A1)"
+        : colorSede
+      : "#F8F8F8",
     color: colorPrincipal,
-    padding: "10px 14px"
+    minHeight: 48, flex: "1 1 auto",
+    fontSize: 17
   });
+
+  const fondoTotal = esMonasterio ? "#F5EBDD" : "#FCEBD9";
+  const fondoVerde = "linear-gradient(#278B3E, #086027)";
+  const fondoRojo = "linear-gradient(#F9DDDD, #F6BDBD)";
 
   // INTERFAZ DEL REGISTRO DE PAGOS
   return (
     <div style={estilos.contenedor}>
-      <div style={estilos.encabezado}>
-        <div>
-          <div style={{ fontSize: 21, fontWeight: "bold" }}>
-            {modoCredito ? "REGISTRO DE ABONO" : "REGISTRO DE PAGO"}
-          </div>
-          <div style={{ fontSize: 12, marginTop: 4, opacity: 0.85 }}>
-            Factura N.º {facturaNumero || "Nueva"}
-          </div>
-        </div>
 
+      {/* ENCABEZADO */}
+      <div style={estilos.encabezado}>
         <div style={{
-          background: colorSede,
-          color: colorPrincipal,
-          borderRadius: 6,
-          padding: "8px 15px",
-          fontSize: 13,
-          fontWeight: "bold"
+          display: "flex", alignItems: "center", gap: 14
         }}>
+          <Icono tipo="carrito" tamano={36}/>
+          <strong style={{ fontSize: 27 }}>
+            {modoCredito ? "Registro de Abono" : "Registro de Pago"}
+          </strong>
+        </div>
+        <div style={{
+          display: "flex", alignItems: "center", gap: 9,
+          background: fondoTotal, color: colorPrincipal,
+          padding: "5px 18px", borderRadius: 10,
+          fontSize: 19, fontWeight: "bold"
+        }}>
+          <Icono tipo="tienda" tamano={27}/>
           {sede}
         </div>
       </div>
 
       <div style={estilos.contenido}>
 
-        {/* TASAS Y FECHA */}
+        {/* TASAS DE LA VENTA */}
         <div style={{
-          display: "flex",
-          flexWrap: "wrap",
-          justifyContent: "space-between",
-          gap: 12,
-          padding: "10px 14px",
-          background: "#F7F7F7",
-          borderRadius: 7,
-          marginBottom: 14,
-          fontSize: 13
+          display: "flex", flexWrap: "wrap",
+          alignItems: "center", gap: "4px 20px",
+          padding: "3px 12px 6px",
+          fontSize: 14, color: colorPrincipal,
+          fontWeight: "bold"
         }}>
+          <span>Tasas de la venta:</span>
+          <span>USD/Bs.: {formato(tasaD)}</span>
+          <span>•</span>
+          <span>USD/COP: {formato(tasaP)}</span>
+          <span>•</span>
+          <span>USDT/USD: {formato(TASA_USDT)}</span>
+          <span>•</span>
           <span>
-            🇻🇪 USD / Bs.: <strong>{formato(tasaD)}</strong>
+            Fecha: {fecha instanceof Date
+              ? fecha.toISOString().slice(0, 10)
+              : String(fecha || "").slice(0, 10)}
           </span>
-          <span>
-            🇨🇴 USD / COP: <strong>{formato(tasaP)}</strong>
-          </span>
-          <span>
-            <span style={{ color: "#C49A00" }}>◆</span>{" "}
-            USDT / USD: <strong>{formato(TASA_USDT)}</strong>
-          </span>
-          <span>
-            Fecha: <strong>
-              {fecha instanceof Date
-                ? fecha.toISOString().slice(0, 10)
-                : String(fecha || "").slice(0, 10)}
-            </strong>
-          </span>
+          <span>Factura: {facturaNumero || "Nueva"}</span>
         </div>
 
-        {/* TOTAL DE LA FACTURA */}
+        {/* TOTAL DE LA VENTA */}
         <div style={{
-          ...estilos.seccion,
-          background: "#FAF8F5",
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(135px, 1fr))",
-          alignItems: "center",
-          gap: 14,
-          textAlign: "center"
+          background: fondoTotal, borderRadius: 10,
+          padding: "8px 12px", marginBottom: 7,
+          display: "flex", flexWrap: "wrap",
+          alignItems: "center", gap: 14
         }}>
-          <div>
-            <div style={estilos.etiqueta}>
-              {modoCredito ? "TOTAL PENDIENTE" : "TOTAL FACTURA"}
-            </div>
-            <div style={{
-              fontSize: 30,
-              fontWeight: "bold",
-              color: colorPrincipal
+          <div style={{
+            display: "flex", alignItems: "center",
+            justifyContent: "space-around",
+            gap: 12, flex: "1 1 330px",
+            borderRight: `2px solid ${colorPrincipal}`,
+            paddingRight: 14
+          }}>
+            <strong style={{
+              color: colorPrincipal, fontSize: 21
             }}>
-              $ {formato(totalFactura)}
+              {modoCredito ? "Total pendiente:" : "Total de la Venta:"}
+            </strong>
+            <div style={{
+              background: colorPrincipal, color: "#FFFFFF",
+              padding: "7px 18px", borderRadius: 10,
+              fontSize: 28, fontWeight: "bold",
+              whiteSpace: "nowrap"
+            }}>
+              {formato(totalFactura)} USD
             </div>
           </div>
 
-          <div>
-            <div style={estilos.etiqueta}>🇨🇴 PESOS</div>
-            <strong style={{ fontSize: 20 }}>
-              {formato(totalPeso ?? totalFactura * Number(tasaP))}
-            </strong>
-          </div>
-
-          <div>
-            <div style={estilos.etiqueta}>🇻🇪 BOLÍVARES</div>
-            <strong style={{ fontSize: 20 }}>
-              {formato(totalBs ?? totalFactura * Number(tasaD))}
-            </strong>
-          </div>
-
-          <div>
-            <div style={estilos.etiqueta}>◆ BINANCE</div>
-            <strong style={{ fontSize: 20 }}>
-              {formato(totalFactura / TASA_USDT)} USDT
-            </strong>
+          <div style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+            gap: 12, flex: "1 1 340px"
+          }}>
+            {[
+              { moneda: "USD", valor: totalFactura },
+              { moneda: "COP", valor: totalPeso ?? totalFactura * Number(tasaP) },
+              { moneda: "Bs.", valor: totalBs ?? totalFactura * Number(tasaD) }
+            ].map(item => (
+              <div key={item.moneda} style={{
+                border: "1px solid #D7B99F",
+                borderRadius: 9, overflow: "hidden",
+                textAlign: "center", background: "#FFFFFF"
+              }}>
+                <div style={{
+                  background: esMonasterio ? "#B99B60" : "#CE905F",
+                  color: "#FFFFFF", fontSize: 15,
+                  fontWeight: "bold", padding: "2px 5px"
+                }}>
+                  {item.moneda}
+                </div>
+                <div style={{
+                  fontSize: 21, fontWeight: "bold",
+                  color: colorPrincipal, padding: "3px 5px"
+                }}>
+                  {formato(item.valor)}
+                </div>
+              </div>
+            ))}
           </div>
         </div>
 
@@ -938,18 +1026,22 @@ const Pago = ({
         <div style={estilos.seccion}>
           <div style={{
             display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
-            gap: 20
+            gridTemplateColumns: "minmax(0, 55fr) minmax(0, 45fr)",
+            gap: 18, alignItems: "start"
           }}>
-            <div>
+            <div style={{
+              borderRight: "1px solid #B78F74",
+              paddingRight: 18
+            }}>
               <div style={estilos.tituloSeccion}>
-                1. SELECCIONE LA MONEDA
+                <span style={estilos.numero}>1</span>
+                Seleccione la moneda
               </div>
 
               <div style={{
                 display: "grid",
                 gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
-                gap: 7
+                gap: 8
               }}>
                 {MONEDAS.map(moneda => (
                   <button
@@ -959,19 +1051,13 @@ const Pago = ({
                     onClick={() => seleccionarMoneda(moneda.id)}
                     style={estiloMoneda(moneda.id)}
                   >
-                    <div style={{
-                      fontSize: 27,
-                      marginBottom: 5,
-                      color: moneda.id === "USDT" ? "#D6A900" : undefined
-                    }}>
-                      {moneda.icono}
-                    </div>
-                    <div style={{ fontSize: 15, fontWeight: "bold" }}>
+                    <IconoMoneda moneda={moneda.id} tamano={43}/>
+                    <strong style={{ fontSize: 18 }}>
                       {moneda.id === "BS" ? "Bs." : moneda.id}
-                    </div>
-                    <div style={{ fontSize: 9, marginTop: 4 }}>
+                    </strong>
+                    <strong style={{ fontSize: 14 }}>
                       {moneda.nombre}
-                    </div>
+                    </strong>
                   </button>
                 ))}
               </div>
@@ -979,14 +1065,15 @@ const Pago = ({
 
             <div>
               <div style={estilos.tituloSeccion}>
-                2. MÉTODO DE PAGO
+                <span style={estilos.numero}>2</span>
+                Seleccione la forma de pago
               </div>
 
               {monedaSeleccionada ? (
                 <div style={{
-                  display: "flex",
-                  flexWrap: "wrap",
-                  gap: 8
+                  display: "flex", flexWrap: "wrap",
+                  gap: 7, minHeight: 91,
+                  alignContent: "center"
                 }}>
                   {metodosDisponibles.map(metodo => (
                     <button
@@ -996,39 +1083,38 @@ const Pago = ({
                       onClick={() => seleccionarMetodo(metodo.id)}
                       style={estiloMetodo(metodo.id)}
                     >
+                      {monedaSeleccionada === "USDT" && (
+                        <IconoMoneda moneda="USDT" tamano={39}/>
+                      )}
                       {metodo.nombre}
                     </button>
                   ))}
                 </div>
               ) : (
                 <div style={{
-                  padding: 20,
-                  color: "#888888",
-                  fontSize: 13,
-                  textAlign: "center",
-                  background: "#F8F8F8",
-                  borderRadius: 6
+                  minHeight: 91, display: "flex",
+                  alignItems: "center", justifyContent: "center",
+                  color: "#888888", fontSize: 14
                 }}>
-                  Seleccione primero la moneda del pago.
+                  Seleccione primero la moneda.
                 </div>
               )}
             </div>
           </div>
 
-          {/* CAMPOS DEL MÉTODO SELECCIONADO */}
+          {/* FORMULARIO DEL PAGO */}
           {metodoActual && (
             <div style={{
-              display: "flex",
-              flexWrap: "wrap",
-              alignItems: "flex-end",
-              gap: 12,
-              marginTop: 18,
-              paddingTop: 16,
-              borderTop: "1px solid #DDDDDD"
+              display: "flex", flexWrap: "wrap",
+              alignItems: "flex-end", gap: 10,
+              marginTop: 7, padding: "7px 10px",
+              background: "#FAF8F5",
+              border: "1px solid #DCC9B9",
+              borderRadius: 8
             }}>
-              <div style={{ flex: "1 1 150px" }}>
+              <div style={{ flex: "1 1 140px" }}>
                 <label style={estilos.etiqueta}>
-                  MONTO ({simboloMoneda(monedaSeleccionada)})
+                  Monto ({simboloMoneda(monedaSeleccionada)})
                 </label>
                 <input
                   type="text"
@@ -1041,17 +1127,14 @@ const Pago = ({
                   style={{
                     ...estilos.campo,
                     textAlign: "right",
-                    fontSize: 20,
-                    fontWeight: "bold",
-                    color: colorPrincipal
+                    fontSize: 23, color: colorPrincipal
                   }}
                 />
               </div>
 
-              {/* SELECCIONAR BANCO */}
               {metodoActual.banco && (
-                <div style={{ flex: "1 1 180px" }}>
-                  <label style={estilos.etiqueta}>BANCO</label>
+                <div style={{ flex: "1 1 170px" }}>
+                  <label style={estilos.etiqueta}>Banco</label>
                   <select
                     value={banco}
                     disabled={guardando}
@@ -1071,13 +1154,12 @@ const Pago = ({
                 </div>
               )}
 
-              {/* REFERENCIA DEL PAGO */}
               {metodoActual.referencia && (
-                <div style={{ flex: "1 1 160px" }}>
+                <div style={{ flex: "2 1 180px" }}>
                   <label style={estilos.etiqueta}>
                     {monedaSeleccionada === "USDT"
-                      ? "ID DE TRANSACCIÓN BINANCE"
-                      : "N.º DE REFERENCIA"}
+                      ? "ID de transacción Binance"
+                      : "Número de referencia"}
                   </label>
                   <input
                     type="text"
@@ -1091,87 +1173,84 @@ const Pago = ({
                 </div>
               )}
 
-              {/* LOTE DEL PUNTO */}
               {metodoActual.lote && (
-                <div style={{ flex: "1 1 100px" }}>
-                  <label style={estilos.etiqueta}>N.º DE LOTE</label>
+                <div style={{ flex: "1 1 90px" }}>
+                  <label style={estilos.etiqueta}>N.º de lote</label>
                   <input
                     type="text"
                     value={lote}
                     disabled={guardando}
                     onChange={e => setLote(e.target.value)}
-                    placeholder="Lote"
                     autoComplete="off"
                     style={estilos.campo}
                   />
                 </div>
               )}
 
-              {/* BOTÓN AGREGAR */}
               <button
                 type="button"
                 disabled={guardando}
                 onClick={agregarPago}
                 style={{
                   ...estilos.boton,
-                  background: colorPrincipal,
+                  background: fondoVerde,
                   color: "#FFFFFF",
-                  height: 40
+                  height: 38,
+                  flex: "1 1 175px",
+                  fontSize: 17
                 }}
               >
-                ＋ AGREGAR PAGO
+                <Icono tipo="agregar" tamano={23}/>
+                Agregar pago
               </button>
             </div>
           )}
 
-          {/* ADVERTENCIA PARA PAGOS BINANCE */}
           {monedaSeleccionada === "USDT" && (
             <div style={{
-              background: "#FFF9E5",
-              border: "1px solid #E8D48A",
               color: "#806000",
-              borderRadius: 6,
-              padding: "10px 12px",
-              marginTop: 12,
-              fontSize: 12,
-              lineHeight: 1.5
+              background: "#FFF8DF",
+              borderRadius: 5,
+              padding: "4px 9px",
+              marginTop: 4,
+              fontSize: 12
             }}>
-              <strong>Importante:</strong> Verifique que el pago haya
-              sido recibido en la cuenta Binance del establecimiento
-              antes de agregarlo. Registre el monto recibido en USDT
-              y el identificador de la transacción.
+              Verifique la recepción de los USDT en Binance antes de agregar el pago.
             </div>
           )}
         </div>
 
-        {/* PAGOS REGISTRADOS Y RESUMEN */}
+        {/* TABLA DE PAGOS Y RESUMEN */}
         <div style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))",
-          gap: 14,
-          alignItems: "start"
+          gridTemplateColumns: "minmax(0, 60fr) minmax(0, 40fr)",
+          gap: 12, alignItems: "start",
+          marginTop: 5
         }}>
 
-          {/* TABLA DE PAGOS REGISTRADOS */}
+          {/* PAGOS REGISTRADOS */}
           <div style={{
-            ...estilos.seccion,
+            border: "1px solid #CDB6A3",
+            borderRadius: 9,
+            overflow: "hidden",
             minWidth: 0
           }}>
             <div style={{
               ...estilos.tituloSeccion,
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center"
+              background: colorPrincipal,
+              color: "#FFFFFF",
+              padding: "5px 10px",
+              marginBottom: 0,
+              fontSize: 18
             }}>
-              <span>3. PAGOS REGISTRADOS</span>
               <span style={{
-                background: colorSede,
-                borderRadius: 12,
-                padding: "3px 9px",
-                fontSize: 11
-              }}>
-                {pagos.length}
-              </span>
+                ...estilos.numero,
+                background: "#FFFFFF",
+                color: colorPrincipal,
+                width: 25, height: 25,
+                fontSize: 17
+              }}>3</span>
+              Pagos registrados
             </div>
 
             <div style={{ overflowX: "auto" }}>
@@ -1179,17 +1258,11 @@ const Pago = ({
                 <thead>
                   <tr>
                     <th style={estilos.th}>Moneda</th>
-                    <th style={estilos.th}>Método</th>
+                    <th style={estilos.th}>Forma de pago</th>
                     <th style={estilos.th}>Referencia / Banco</th>
-                    <th style={{ ...estilos.th, textAlign: "right" }}>
-                      Monto
-                    </th>
-                    <th style={{ ...estilos.th, textAlign: "right" }}>
-                      USD
-                    </th>
-                    <th style={{ ...estilos.th, textAlign: "center" }}>
-                      Acción
-                    </th>
+                    <th style={estilos.th}>Monto</th>
+                    <th style={estilos.th}>Equiv. USD</th>
+                    <th style={estilos.th}>Acción</th>
                   </tr>
                 </thead>
 
@@ -1200,131 +1273,124 @@ const Pago = ({
                         ...estilos.td,
                         textAlign: "center",
                         color: "#888888",
-                        padding: "30px 10px"
+                        height: 65
                       }}>
-                        Todavía no se han agregado pagos.
+                        No se han registrado pagos.
                       </td>
                     </tr>
-                  ) : (
-                    pagos.map(pago => (
-                      <tr key={pago.id}>
-                        <td style={{
-                          ...estilos.td,
-                          whiteSpace: "nowrap",
+                  ) : pagos.map(pago => (
+                    <tr key={pago.id}>
+                      <td style={{
+                        ...estilos.td,
+                        whiteSpace: "nowrap"
+                      }}>
+                        <div style={{
+                          display: "flex",
+                          alignItems: "center",
+                          gap: 6,
                           fontWeight: "bold"
                         }}>
-                          {MONEDAS.find(m => m.id === pago.moneda)?.icono}
-                          {" "}
+                          <IconoMoneda moneda={pago.moneda} tamano={25}/>
                           {pago.moneda === "BS" ? "Bs." : pago.moneda}
-                        </td>
+                        </div>
+                      </td>
 
-                        <td style={estilos.td}>
-                          {pago.metodo}
-                        </td>
+                      <td style={estilos.td}>
+                        {pago.metodo}
+                      </td>
 
-                        <td style={{
-                          ...estilos.td,
-                          fontSize: 11,
-                          overflowWrap: "anywhere"
-                        }}>
-                          {pago.banco && (
-                            <div style={{ fontWeight: "bold" }}>
-                              {pago.banco}
-                            </div>
-                          )}
-                          {pago.referencia && (
-                            <div>Ref.: {pago.referencia}</div>
-                          )}
-                          {pago.lote && (
-                            <div>Lote: {pago.lote}</div>
-                          )}
-                          {!pago.banco && !pago.referencia && !pago.lote && "—"}
-                        </td>
+                      <td style={{
+                        ...estilos.td,
+                        fontSize: 12,
+                        overflowWrap: "anywhere"
+                      }}>
+                        {pago.banco && <strong>{pago.banco}</strong>}
+                        {pago.referencia && <div>{pago.referencia}</div>}
+                        {pago.lote && <div>Lote: {pago.lote}</div>}
+                        {!pago.banco && !pago.referencia && !pago.lote && "—"}
+                      </td>
 
-                        <td style={{
-                          ...estilos.td,
-                          textAlign: "right",
-                          fontWeight: "bold",
-                          whiteSpace: "nowrap"
-                        }}>
-                          {formato(pago.monto)}
-                        </td>
+                      <td style={{
+                        ...estilos.td,
+                        textAlign: "right",
+                        fontWeight: "bold",
+                        whiteSpace: "nowrap"
+                      }}>
+                        {formato(pago.monto)}
+                      </td>
 
-                        <td style={{
-                          ...estilos.td,
-                          textAlign: "right",
-                          whiteSpace: "nowrap"
-                        }}>
-                          {formato(equivalentePago(pago))}
-                        </td>
+                      <td style={{
+                        ...estilos.td,
+                        textAlign: "right",
+                        whiteSpace: "nowrap"
+                      }}>
+                        {formato(equivalentePago(pago))}
+                      </td>
 
-                        <td style={{
-                          ...estilos.td,
-                          textAlign: "center",
-                          whiteSpace: "nowrap"
-                        }}>
-                          <button
-                            type="button"
-                            title="Modificar pago"
-                            aria-label="Modificar pago"
-                            disabled={guardando}
-                            onClick={() => editarPago(pago.id)}
-                            style={{
-                              border: "1px solid #DDDDDD",
-                              background: "#FFFFFF",
-                              color: colorPrincipal,
-                              borderRadius: 5,
-                              padding: "5px 8px",
-                              marginRight: 4,
-                              cursor: "pointer"
-                            }}
-                          >
-                            ✎
-                          </button>
+                      <td style={{
+                        ...estilos.td,
+                        textAlign: "center",
+                        whiteSpace: "nowrap"
+                      }}>
+                        <button
+                          type="button"
+                          title="Modificar pago"
+                          aria-label="Modificar pago"
+                          disabled={guardando}
+                          onClick={() => editarPago(pago.id)}
+                          style={{
+                            background: "transparent",
+                            color: colorPrincipal,
+                            border: "none",
+                            cursor: "pointer",
+                            padding: 3
+                          }}
+                        >
+                          <Icono tipo="editar" tamano={18}/>
+                        </button>
 
-                          <button
-                            type="button"
-                            title="Eliminar pago"
-                            aria-label="Eliminar pago"
-                            disabled={guardando}
-                            onClick={() => eliminarPago(pago.id)}
-                            style={{
-                              border: "1px solid #EACACA",
-                              background: "#FFF4F4",
-                              color: "#B42318",
-                              borderRadius: 5,
-                              padding: "5px 8px",
-                              cursor: "pointer"
-                            }}
-                          >
-                            ✕
-                          </button>
-                        </td>
-                      </tr>
-                    ))
-                  )}
+                        <button
+                          type="button"
+                          title="Eliminar pago"
+                          aria-label="Eliminar pago"
+                          disabled={guardando}
+                          onClick={() => eliminarPago(pago.id)}
+                          style={{
+                            background: "transparent",
+                            color: "#B42318",
+                            border: "none",
+                            cursor: "pointer",
+                            padding: 3
+                          }}
+                        >
+                          <Icono tipo="papelera" tamano={20}/>
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
                 </tbody>
 
                 <tfoot>
-                  <tr>
+                  <tr style={{ background: fondoTotal }}>
                     <td colSpan={4} style={{
-                      ...estilos.td,
+                      padding: "6px 9px",
                       textAlign: "right",
                       fontWeight: "bold",
                       color: colorPrincipal
                     }}>
-                      TOTAL PAGADO USD
+                      Total pagado:
                     </td>
                     <td style={{
-                      ...estilos.td,
+                      padding: "6px 9px",
                       textAlign: "right",
+                      fontSize: 18,
                       fontWeight: "bold",
-                      fontSize: 16,
-                      color: "#237A45"
+                      color: "#176B32",
+                      whiteSpace: "nowrap"
                     }}>
                       {formato(totalPagadoUSD)}
                     </td>
-                    <td style={estilos.td}></td>
+                    <td style={{ padding: 4 }}>USD</td>
                   </tr>
                 </tfoot>
               </table>
@@ -1332,275 +1398,321 @@ const Pago = ({
           </div>
 
           {/* RESUMEN DEL PAGO */}
-          <div style={estilos.seccion}>
-            <div style={estilos.tituloSeccion}>
-              4. RESUMEN DEL PAGO
+          <div style={{
+            border: "1px solid #CDB6A3",
+            borderRadius: 9,
+            overflow: "hidden"
+          }}>
+            <div style={{
+              ...estilos.tituloSeccion,
+              background: colorPrincipal,
+              color: "#FFFFFF",
+              padding: "5px 10px",
+              marginBottom: 0,
+              fontSize: 18
+            }}>
+              <span style={{
+                ...estilos.numero,
+                background: "#FFFFFF",
+                color: colorPrincipal,
+                width: 25, height: 25,
+                fontSize: 17
+              }}>4</span>
+              Resumen del pago
             </div>
 
             <div style={{
-              background: "#F7F7F7",
-              borderRadius: 7,
-              padding: "10px 12px"
+              padding: "4px 8px",
+              background: "#FFFFFF"
             }}>
               <div style={estilos.filaResumen}>
-                <span>Total factura:</span>
-                <strong>$ {formato(totalFactura)}</strong>
-              </div>
-
-              <div style={estilos.filaResumen}>
-                <span>Total pagado:</span>
-                <strong style={{ color: "#237A45", fontSize: 17 }}>
-                  $ {formato(totalPagadoUSD)}
+                <strong>Total de la venta:</strong>
+                <strong style={{ fontSize: 19 }}>
+                  {formato(totalFactura)} USD
                 </strong>
               </div>
 
-              <div style={estilos.filaResumen}>
-                <span>Equivalente en pesos:</span>
-                <strong>{formato(totalPagadoCOP)} COP</strong>
-              </div>
-
-              <div style={estilos.filaResumen}>
-                <span>Equivalente en bolívares:</span>
-                <strong>{formato(totalPagadoBs)} Bs.</strong>
-              </div>
-            </div>
-
-            {/* MONTO PENDIENTE */}
-            <div style={{
-              borderTop: "1px solid #DDDDDD",
-              marginTop: 12,
-              paddingTop: 10
-            }}>
               <div style={{
                 ...estilos.filaResumen,
-                color: faltanteUSD >= 0.005 ? "#B42318" : "#237A45"
+                background: "#E8F4E9",
+                color: "#176B32",
+                borderRadius: 5
               }}>
-                <strong>MONTO PENDIENTE</strong>
+                <strong>Total pagado:</strong>
                 <strong style={{ fontSize: 21 }}>
-                  $ {formato(faltanteUSD)}
+                  {formato(totalPagadoUSD)} USD
                 </strong>
               </div>
 
-              <div style={estilos.filaResumen}>
-                <span>🇨🇴 Pesos:</span>
-                <strong>{formato(faltanteCOP)}</strong>
-              </div>
-
-              <div style={estilos.filaResumen}>
-                <span>🇻🇪 Bolívares:</span>
-                <strong>{formato(faltanteBs)}</strong>
-              </div>
-
-              <div style={estilos.filaResumen}>
-                <span>◆ USDT:</span>
-                <strong>{formato(faltanteUSDT)}</strong>
-              </div>
-            </div>
-
-            {/* VUELTO CALCULADO */}
-            {!modoCredito && (
               <div style={{
-                background: "#F1F7F3",
-                border: "1px solid #C9DDCF",
-                borderRadius: 7,
-                padding: "8px 12px",
-                marginTop: 12
+                display: "grid",
+                gridTemplateColumns: "1fr 1fr",
+                textAlign: "center",
+                padding: "4px 0",
+                fontSize: 13
               }}>
-                <div style={{
-                  ...estilos.filaResumen,
-                  color: "#237A45"
-                }}>
-                  <strong>VUELTO DEL SISTEMA</strong>
-                  <strong style={{ fontSize: 19 }}>
-                    $ {formato(vueltoUsdSistema)}
-                  </strong>
-                </div>
-
-                <div style={estilos.filaResumen}>
-                  <span>En pesos:</span>
-                  <strong>{formato(vueltoCopSistema)}</strong>
-                </div>
-
-                <div style={estilos.filaResumen}>
-                  <span>En bolívares:</span>
-                  <strong>{formato(vueltoBsSistema)}</strong>
-                </div>
+                <span>COP: <strong>{formato(totalPagadoCOP)}</strong></span>
+                <span>Bs.: <strong>{formato(totalPagadoBs)}</strong></span>
               </div>
-            )}
 
-            <div style={{
-              border: `1px solid ${colorEstado}`,
-              color: colorEstado,
-              borderRadius: 6,
-              padding: 10,
-              marginTop: 12,
-              textAlign: "center",
-              fontSize: 13,
-              fontWeight: "bold"
-            }}>
-              {facturaCancelada ? "✓ " : ""}
-              {estadoPago}
+              <div style={{
+                ...estilos.filaResumen,
+                background: faltanteUSD >= 0.005 ? "#FCE8E8" : "#F1F7F1",
+                color: faltanteUSD >= 0.005 ? "#B42318" : "#176B32",
+                borderRadius: 5
+              }}>
+                <strong>Monto restante:</strong>
+                <strong style={{ fontSize: 21 }}>
+                  {formato(faltanteUSD)} USD
+                </strong>
+              </div>
+
+              <div style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+                textAlign: "center",
+                gap: 4,
+                padding: "4px 0",
+                fontSize: 13
+              }}>
+                {[
+                  ["COP", faltanteCOP],
+                  ["Bs.", faltanteBs],
+                  ["USDT", faltanteUSDT]
+                ].map(([nombre, valor]) => (
+                  <div key={nombre}>
+                    <span>{nombre}</span>
+                    <div style={{ fontWeight: "bold" }}>
+                      {formato(valor)}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div style={{
+                display: "flex",
+                justifyContent: "center",
+                alignItems: "center",
+                gap: 6,
+                borderTop: "1px solid #DDDDDD",
+                padding: "5px 0 2px",
+                color: colorEstado,
+                fontSize: 14,
+                fontWeight: "bold"
+              }}>
+                {facturaCancelada && (
+                  <Icono tipo="correcto" tamano={19}/>
+                )}
+                {estadoPago}
+              </div>
             </div>
           </div>
         </div>
 
-        {/* VUELTO ENTREGADO AL CLIENTE */}
-        {!modoCredito && (
-          <div style={estilos.seccion}>
-            <div style={estilos.tituloSeccion}>
-              5. VUELTO ENTREGADO AL CLIENTE
+        {/* VUELTO ENTREGADO Y VUELTO DEL SISTEMA */}
+        <div style={{
+          display: "grid",
+          gridTemplateColumns: "minmax(0, 60fr) minmax(0, 40fr)",
+          gap: 12, marginTop: 8,
+          alignItems: "start"
+        }}>
+
+          {/* VUELTO ENTREGADO */}
+          <div style={{
+            border: "1px solid #CDB6A3",
+            borderRadius: 9,
+            overflow: "hidden"
+          }}>
+            <div style={{
+              background: colorPrincipal,
+              color: "#FFFFFF",
+              padding: "6px 10px",
+              fontSize: 17,
+              fontWeight: "bold"
+            }}>
+              Vuelto entregado al cliente
             </div>
 
             <div style={{
               display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(145px, 1fr))",
-              gap: 12
+              gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+              gap: 10, padding: "7px 10px"
             }}>
               {[
                 {
-                  id: "USD",
-                  nombre: "🇺🇸 DÓLARES",
+                  moneda: "USD",
+                  nombre: "USD ($)",
                   valor: vueltoUsdUsuario,
-                  setter: setVueltoUsdUsuario
+                  cambiar: setVueltoUsdUsuario
                 },
                 {
-                  id: "COP",
-                  nombre: "🇨🇴 PESOS",
+                  moneda: "COP",
+                  nombre: "COP ($)",
                   valor: vueltoCopUsuario,
-                  setter: setVueltoCopUsuario
+                  cambiar: setVueltoCopUsuario
                 },
                 {
-                  id: "BS",
-                  nombre: "🇻🇪 BOLÍVARES",
+                  moneda: "BS",
+                  nombre: "Bolívares (Bs.)",
                   valor: vueltoBsUsuario,
-                  setter: setVueltoBsUsuario
+                  cambiar: setVueltoBsUsuario
                 }
               ].map(item => (
-                <div key={item.id}>
-                  <label style={estilos.etiqueta}>
+                <div key={item.moneda}>
+                  <label style={{
+                    ...estilos.etiqueta,
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 5
+                  }}>
+                    <IconoMoneda moneda={item.moneda} tamano={21}/>
                     {item.nombre}
                   </label>
+
                   <input
                     type="text"
                     inputMode="decimal"
                     value={item.valor}
                     disabled={guardando}
-                    onChange={e => item.setter(e.target.value)}
+                    onChange={e => item.cambiar(e.target.value)}
                     onFocus={e => e.target.select()}
-                    onBlur={() => formatearCampo(item.valor, item.setter)}
+                    onBlur={() => formatearCampo(item.valor, item.cambiar)}
                     style={{
                       ...estilos.campo,
                       textAlign: "right",
-                      fontSize: 18,
-                      fontWeight: "bold"
+                      fontSize: 19
                     }}
                   />
                 </div>
               ))}
-
-              <div style={{
-                background: "#F1F7F3",
-                borderRadius: 6,
-                padding: "8px 12px"
-              }}>
-                <div style={estilos.etiqueta}>
-                  TOTAL VUELTO ENTREGADO
-                </div>
-                <strong style={{
-                  color: "#237A45",
-                  fontSize: 21
-                }}>
-                  $ {formato(vueltoUsuarioUSD)}
-                </strong>
-              </div>
             </div>
 
-            {/* VUELTO PENDIENTE */}
-            {faltaVueltoUSD >= 0.005 && (
-              <div style={{
-                display: "flex",
-                flexWrap: "wrap",
-                justifyContent: "space-between",
-                gap: 12,
-                background: "#FFF8E7",
-                color: "#946200",
-                borderRadius: 6,
-                padding: "10px 12px",
-                marginTop: 12,
-                fontSize: 13
-              }}>
-                <strong>FALTA ENTREGAR VUELTO:</strong>
-                <span>USD: <strong>{formato(faltaVueltoUSD)}</strong></span>
-                <span>COP: <strong>{formato(faltaVueltoCOP)}</strong></span>
-                <span>Bs.: <strong>{formato(faltaVueltoBs)}</strong></span>
-              </div>
-            )}
+            <div style={{
+              background: fondoTotal,
+              padding: "5px 10px",
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              color: colorPrincipal,
+              fontSize: 14
+            }}>
+              <strong>Total vuelto entregado:</strong>
+              <strong style={{ fontSize: 18 }}>
+                {formato(vueltoUsuarioUSD)} USD
+              </strong>
+            </div>
+          </div>
 
-            {/* ADVERTENCIA POR VUELTO EXCESIVO */}
-            {vueltoUsuarioUSD > vueltoUsdSistema + 0.005 && (
-              <div style={{
-                background: "#FFF0F0",
-                color: "#B42318",
-                borderRadius: 6,
-                padding: 10,
-                marginTop: 10,
-                fontSize: 13
-              }}>
-                El vuelto ingresado supera el vuelto calculado.
-                Revise los montos antes de confirmar.
-              </div>
-            )}
+          {/* VUELTO CALCULADO POR EL SISTEMA */}
+          <div style={{
+            border: "1px solid #92B9E0",
+            borderRadius: 9,
+            background: "#EFF6FF",
+            overflow: "hidden"
+          }}>
+            <div style={{
+              background: "linear-gradient(#2865A6, #194C86)",
+              color: "#FFFFFF",
+              padding: "6px 10px",
+              fontSize: 17,
+              fontWeight: "bold"
+            }}>
+              Vuelto del sistema
+            </div>
+
+            <div style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+              gap: 7, padding: 8
+            }}>
+              {[
+                ["USD", vueltoUsdSistema],
+                ["COP", vueltoCopSistema],
+                ["Bs.", vueltoBsSistema]
+              ].map(([moneda, valor]) => (
+                <div key={moneda} style={{
+                  background: "#FFFFFF",
+                  border: "1px solid #9CBCE0",
+                  borderRadius: 7,
+                  textAlign: "center",
+                  overflow: "hidden"
+                }}>
+                  <div style={{
+                    background: "#DCEBFA",
+                    color: "#194C86",
+                    fontSize: 13,
+                    fontWeight: "bold",
+                    padding: "3px 4px"
+                  }}>
+                    {moneda}
+                  </div>
+
+                  <div style={{
+                    padding: "5px 3px",
+                    color: "#194C86",
+                    fontSize: 19,
+                    fontWeight: "bold"
+                  }}>
+                    {formato(valor)}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div style={{
+              padding: "3px 8px 6px",
+              color: "#194C86",
+              fontSize: 12,
+              textAlign: "center"
+            }}>
+              Equivalencias del mismo vuelto en las tres monedas.
+            </div>
+          </div>
+        </div>
+
+        {/* ADVERTENCIA DE VUELTO */}
+        {faltaVueltoUSD > TOLERANCIA_USD && (
+          <div style={{
+            background: "#FFF4D6",
+            border: "1px solid #E5B94E",
+            color: "#805700",
+            borderRadius: 6,
+            padding: "6px 10px",
+            marginTop: 7,
+            fontSize: 14,
+            fontWeight: "bold"
+          }}>
+            Falta entregar vuelto equivalente a:
+            {" "}{formato(faltaVueltoUSD)} USD
+            {" | "}{formato(faltaVueltoCOP)} COP
+            {" | "}{formato(faltaVueltoBs)} Bs.
           </div>
         )}
-
-        {/* TOTAL NETO RECIBIDO */}
-        <div style={{
-          background: "#F7F7F7",
-          borderRadius: 7,
-          padding: "12px 16px",
-          marginBottom: 14,
-          display: "flex",
-          flexWrap: "wrap",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: 10
-        }}>
-          <strong style={{ color: colorPrincipal }}>
-            {modoCredito ? "TOTAL ABONADO" : "TOTAL NETO RECIBIDO"}
-          </strong>
-          <strong style={{
-            color: "#237A45",
-            fontSize: 23
-          }}>
-            $ {formato(pagoNetoUSD)}
-          </strong>
-        </div>
 
         {/* MENSAJES DE ERROR */}
         {error && (
           <div role="alert" style={{
-            background: "#FFF0F0",
-            color: "#B42318",
-            border: "1px solid #EABABA",
+            background: "#FDE8E8",
+            border: "1px solid #E5A0A0",
+            color: "#A61919",
             borderRadius: 6,
-            padding: "12px 15px",
-            marginBottom: 14,
+            padding: "7px 12px",
+            marginTop: 7,
             fontSize: 14,
             fontWeight: "bold"
           }}>
-            ⚠ {error}
+            {error}
           </div>
         )}
 
         {/* BOTONES FINALES */}
         <div style={{
-          display: "flex",
-          flexWrap: "wrap",
-          justifyContent: "space-between",
-          alignItems: "center",
-          gap: 10,
-          borderTop: "1px solid #DDDDDD",
-          paddingTop: 15
+          display: "grid",
+          gridTemplateColumns: "1fr 1.2fr 2fr",
+          gap: 12,
+          marginTop: 10,
+          paddingTop: 8,
+          borderTop: "1px solid #DCC9B9"
         }}>
           <button
             type="button"
@@ -1608,11 +1720,15 @@ const Pago = ({
             onClick={onCerrar}
             style={{
               ...estilos.boton,
-              background: "#E8E8E8",
-              color: "#444444"
+              background: "linear-gradient(#FFFFFF, #E9E3DD)",
+              border: "1px solid #C5B5A8",
+              color: colorPrincipal,
+              minHeight: 48,
+              fontSize: 19
             }}
           >
-            ← VOLVER
+            <Icono tipo="volver" tamano={25}/>
+            Volver
           </button>
 
           <button
@@ -1621,35 +1737,36 @@ const Pago = ({
             onClick={limpiarTodo}
             style={{
               ...estilos.boton,
-              background: "#FFF0F0",
-              color: "#B42318",
-              border: "1px solid #EABABA"
+              background: fondoRojo,
+              border: "1px solid #D99191",
+              color: "#A61919",
+              minHeight: 48,
+              fontSize: 19
             }}
           >
-            BORRAR PAGOS
+            <Icono tipo="papelera" tamano={25}/>
+            Borrar pagos
           </button>
 
           <button
             type="button"
-            disabled={guardando || !facturaCancelada}
+            disabled={guardando}
             onClick={confirmarPago}
             style={{
               ...estilos.boton,
-              background: facturaCancelada ? colorGuardar : "#DDDDDD",
-              color: facturaCancelada ? "#FFFFFF" : "#888888",
-              cursor: guardando || !facturaCancelada
-                ? "not-allowed"
-                : "pointer",
-              minWidth: 200,
-              padding: "13px 22px",
-              fontSize: 14
+              background: guardando ? "#8BAA94" : fondoVerde,
+              color: "#FFFFFF",
+              minHeight: 48,
+              fontSize: 21,
+              boxShadow: "0 2px 4px rgba(0,0,0,0.15)"
             }}
           >
+            <Icono tipo="caja" tamano={29}/>
             {guardando
-              ? "GUARDANDO..."
+              ? "Procesando..."
               : modoCredito
-                ? "✓ CONFIRMAR ABONO"
-                : "✓ CONFIRMAR PAGO"}
+                ? "Confirmar abono"
+                : "Confirmar pago"}
           </button>
         </div>
       </div>
