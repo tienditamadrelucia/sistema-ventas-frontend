@@ -504,6 +504,28 @@ function MenuMonasterio() {
             </>      
           )}    
 
+          {/* PEDIDOS */}
+          <button
+            style={botonPrincipal}
+            onClick={() => setOpenPedidos(!openPedidos)}
+          >
+              PEDIDOS
+            <span>{openPedidos ? "▲" : "▼"}</span>
+          </button>
+            {openPedidos && (
+            <>
+            <button
+              style={botonSubmenu}
+              onClick={async () => {
+                await registrarAccion("Ingresó al módulo Gestión de Pedidos");
+                navigate("/pedidos-monasterio");
+              }}
+            >
+              Gestión de Pedidos
+            </button>
+            </>
+          )}
+
           {/* VENTAS */}
           <button
             style={botonPrincipal}
