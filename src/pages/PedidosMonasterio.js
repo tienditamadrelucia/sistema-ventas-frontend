@@ -345,7 +345,7 @@ const puedeDespachar = recibido && confirmado &&
         <button className="pm-volver" disabled={procesando}
           onClick={() => {
             if (operacion && !window.confirm("¿Salir sin guardar la operación?")) return;
-            navigate("/menu");
+            navigate("/menu-monasterio");
           }}>
           VOLVER AL MENÚ
         </button>
