@@ -4,10 +4,7 @@ import Encabezado from "../components/Encabezado";
 import {
   listarPedidos,
   consultarPedido,
-  recibirPedidoMonasterio,
-  iniciarElaboracionPedido,
-  registrarPreparacionPedido,
-  corregirPreparacionPedido,
+  recibirPedidoMonasterio,  
   despacharPedidoTiendita,
   conciliarDespachoPedido
 } from "../services/pedidosAPI";
@@ -108,8 +105,7 @@ export default function PedidosMonasterio() {
   const [operacion, setOperacion] = useState("");
   const [cantidades, setCantidades] = useState({});
   const [notasArticulos, setNotasArticulos] = useState({});
-  const [observaciones, setObservaciones] = useState("");
-  const [motivo, setMotivo] = useState("");
+  const [observaciones, setObservaciones] = useState("");  
   const [fotografias, setFotografias] = useState([]);
   const [procesando, setProcesando] = useState(false);
   const [cargando, setCargando] = useState(false);
@@ -151,13 +147,12 @@ export default function PedidosMonasterio() {
   }, [categoria, estado]);
 
   function limpiarOperacion() {
-    setOperacion("");
-    setCantidades({});
-    setNotasArticulos({});
-    setObservaciones("");
-    setMotivo("");
-    setFotografias([]);
-  }
+  setOperacion("");
+  setCantidades({});
+  setNotasArticulos({});
+  setObservaciones("");
+  setFotografias([]);
+}
 
   async function cargarDetalle(id) {
     const datos = await consultarPedido(id, SEDE);
@@ -223,25 +218,18 @@ export default function PedidosMonasterio() {
     );
   }
 
-  function iniciarElaboracion() {
-    ejecutar(
-      () => iniciarElaboracionPedido(pedido._id),
-      "¿Confirmar el inicio de la elaboración?",
-      "Elaboración iniciada correctamente."
-    );
-  }
-
-  function abrirOperacion(tipo) {
-    limpiarOperacion();
-    setError("");
-    setMensaje("");
-    setOperacion(tipo);
-    if (tipo === "CORREGIR") {
-      setCantidades(Object.fromEntries(
-        pedido.articulos.map(a => [a._id, a.cantidadPreparada || 0])
-      ));
-    }
-  }
+  function abrirOperacion() {
+  limpiarOperacion();
+  setError("");
+  setMensaje("");
+  setOperacion("DESPACHAR");
+  setCantidades(Object.fromEntries(
+    pedido.articulos.map(a => [
+      a._id,
+      diferencia(a.cantidad, a.cantidadEnviada)
+    ])
+  ));
+}
 
   function cambiarCantidad(id, valor) {
     setCantidades(anterior => ({ ...anterior, [id]: valor }));
@@ -270,78 +258,52 @@ export default function PedidosMonasterio() {
   }
 
   function obtenerArticulosOperacion() {
-    const resultado = [];
-    for (const a of pedido.articulos) {
-      const valor = cantidades[a._id];
-      if (valor === "" || valor == null) continue;
-      const n = Number(valor);
-      if (!Number.isFinite(n) || n < 0 || cantidad(n) !== n) {
-        throw new Error(`Cantidad inválida para ${a.descripcion}.`);
-      }
-      if (operacion === "CORREGIR") {
-        if (n < a.cantidadEnviada || n > a.cantidad) {
-          throw new Error(`La cantidad corregida de ${a.descripcion} debe estar entre ${a.cantidadEnviada} y ${a.cantidad}.`);
-        }
-        if (n !== a.cantidadPreparada) {
-          resultado.push({ articuloId: a._id, cantidad: n });
-        }
-      } else {
-        if (n === 0) continue;
-        const maximo = operacion === "PREPARAR"
-          ? diferencia(a.cantidad, a.cantidadPreparada)
-          : diferencia(a.cantidadPreparada, a.cantidadEnviada);
-        if (n > maximo) {
-          throw new Error(`La cantidad de ${a.descripcion} supera el máximo permitido (${maximo}).`);
-        }
-        resultado.push({
-          articuloId: a._id,
-          cantidad: n,
-          observaciones: notasArticulos[a._id] || ""
-        });
-      }
+  const resultado = [];
+  for (const a of pedido.articulos) {
+    const valor = cantidades[a._id];
+    if (valor === "" || valor == null) continue;
+    const n = Number(valor);
+    if (!Number.isFinite(n) || n < 0 || cantidad(n) !== n) {
+      throw new Error(`Cantidad inválida para ${a.descripcion}.`);
     }
-    if (!resultado.length) throw new Error("Ingrese las cantidades correspondientes.");
-    return resultado;
+    if (n === 0) continue;
+    const maximo = diferencia(a.cantidad, a.cantidadEnviada);
+    if (n > maximo) {
+      throw new Error(`La cantidad de ${a.descripcion} supera el máximo permitido (${maximo}).`);
+    }
+    resultado.push({
+      articuloId: a._id,
+      cantidad: n,
+      observaciones: notasArticulos[a._id] || ""
+    });
   }
+  if (!resultado.length) {
+    throw new Error("Ingrese las cantidades que desea despachar.");
+  }
+  return resultado;
+}
 
   function guardarOperacion() {
-    setError("");
-    try {
-      const articulos = obtenerArticulosOperacion();
-      const datos = {
-        version: pedido.__v,
-        articulos,
-        observaciones: observaciones.trim()
-      };
-      if (operacion === "PREPARAR") {
-        ejecutar(
-          () => registrarPreparacionPedido(pedido._id, datos),
-          "¿Registrar estas cantidades como preparadas?",
-          "Preparación registrada correctamente."
-        );
-      } else if (operacion === "CORREGIR") {
-        if (!motivo.trim()) throw new Error("Indique el motivo de la corrección.");
-        ejecutar(
-          () => corregirPreparacionPedido(pedido._id, {
-            ...datos, motivo: motivo.trim()
-          }),
-          "¿Confirmar la corrección de las cantidades preparadas?",
-          "Preparación corregida correctamente."
-        );
-      } else if (operacion === "DESPACHAR") {
-        if (!fotografias.length) {
-          throw new Error("Adjunte al menos una fotografía del despacho.");
-        }
-        ejecutar(
-          () => despacharPedidoTiendita(pedido._id, datos, fotografias),
-          "¿Confirmar el despacho hacia la Tiendita?",
-          "Despacho registrado correctamente."
-        );
-      }
-    } catch (e) {
-      setError(e.message);
+  setError("");
+  try {
+    const articulos = obtenerArticulosOperacion();
+    if (!fotografias.length) {
+      throw new Error("Adjunte al menos una fotografía del despacho.");
     }
+    const datos = {
+      version: pedido.__v,
+      articulos,
+      observaciones: observaciones.trim()
+    };
+    ejecutar(
+      () => despacharPedidoTiendita(pedido._id, datos, fotografias),
+      "¿Confirmar el despacho del pedido hacia la Tiendita?",
+      "Despacho registrado correctamente."
+    );
+  } catch (e) {
+    setError(e.message);
   }
+}
 
   function envioConciliado(envio) {
     return (pedido?.historial || []).some(h =>
@@ -360,21 +322,20 @@ export default function PedidosMonasterio() {
         version: pedido.__v,
         motivo: razon.trim()
       }),
-      "¿Confirmar la conciliación? Las cantidades faltantes quedarán pendientes de preparación y despacho.",
+      "¿Confirmar la conciliación? Las cantidades faltantes quedarán pendientes de despacho.",
       "Faltante conciliado correctamente."
     );
   }
 
   const activo = pedido && !FINALIZADOS.includes(pedido.estado);
-  const recibido = activo && Boolean(pedido.fechaRecepcionMonasterio);
-  const iniciado = recibido && Boolean(pedido.fechaInicioElaboracion);
-  const confirmado = pedido &&
-    !pedido.modificacionPendiente &&
-    pedido.revision === pedido.revisionConfirmadaMonasterio;
-  const puedePreparar = iniciado && confirmado &&
-    pedido.articulos.some(a => diferencia(a.cantidad, a.cantidadPreparada) > 0);
-  const puedeDespachar = iniciado && confirmado &&
-    pedido.articulos.some(a => diferencia(a.cantidadPreparada, a.cantidadEnviada) > 0);
+const recibido = activo && Boolean(pedido.fechaRecepcionMonasterio);
+const confirmado = pedido &&
+  !pedido.modificacionPendiente &&
+  pedido.revision === pedido.revisionConfirmadaMonasterio;
+const puedeDespachar = recibido && confirmado &&
+  pedido.articulos.some(a =>
+    diferencia(a.cantidad, a.cantidadEnviada) > 0
+  );
 
   return (
     <div className="pm-pagina">
@@ -530,12 +491,10 @@ export default function PedidosMonasterio() {
                     <th>Categoría</th>
                     <th>Características</th>
                     <th>Observaciones</th>
-                    <th>Solicitado</th>
-                    <th>Preparado</th>
+                    <th>Solicitado</th>                    
                     <th>Despachado</th>
                     <th>Recibido en tienda</th>
-                    <th>Entregado</th>
-                    <th>Por preparar</th>
+                    <th>Entregado</th>                    
                     <th>Por despachar</th>
                     <th>Fotos</th>
                   </tr>
@@ -548,13 +507,11 @@ export default function PedidosMonasterio() {
                       <td>{a.categoria}</td>
                       <td className="pm-izquierda">{caracteristicas(a)}</td>
                       <td className="pm-izquierda">{a.observaciones || "—"}</td>
-                      <td>{a.cantidad}</td>
-                      <td>{a.cantidadPreparada}</td>
+                      <td>{a.cantidad}</td>                      
                       <td>{a.cantidadEnviada}</td>
                       <td>{a.cantidadRecibida}</td>
-                      <td>{a.cantidadEntregada}</td>
-                      <td>{diferencia(a.cantidad, a.cantidadPreparada)}</td>
-                      <td>{diferencia(a.cantidadPreparada, a.cantidadEnviada)}</td>
+                      <td>{a.cantidadEntregada}</td>                      
+                      <td>{diferencia(a.cantidad, a.cantidadEnviada)}</td>
                       <td><Fotografias fotos={a.fotografias} /></td>
                     </tr>
                   ))}
@@ -562,127 +519,98 @@ export default function PedidosMonasterio() {
               </table>
             </div>
           </fieldset>
+
           {!operacion && (
-            <div className="pm-acciones">
-              {activo && pedido.estado === "ENVIADO_MONASTERIO" && (
-                <button className="pm-boton" disabled={procesando}
-                  onClick={recibirPedido}>CONFIRMAR RECEPCIÓN</button>
-              )}
-              {recibido && confirmado && !iniciado && (
-                <button className="pm-boton" disabled={procesando}
-                  onClick={iniciarElaboracion}>INICIAR ELABORACIÓN</button>
-              )}
-              {puedePreparar && (
-                <button className="pm-boton" disabled={procesando}
-                  onClick={() => abrirOperacion("PREPARAR")}>REGISTRAR PREPARACIÓN</button>
-              )}
-              {iniciado && confirmado && (
-                <button className="pm-boton" disabled={procesando}
-                  onClick={() => abrirOperacion("CORREGIR")}>CORREGIR PREPARACIÓN</button>
-              )}
-              {puedeDespachar && (
-                <button className="pm-boton" disabled={procesando}
-                  onClick={() => abrirOperacion("DESPACHAR")}>DESPACHAR A TIENDITA</button>
-              )}
-            </div>
-          )}
-          {operacion && (
-            <fieldset className="pm-seccion pm-seccion-amplia" disabled={procesando}>
-              <legend>
-                {operacion === "PREPARAR" && "Registrar preparación"}
-                {operacion === "CORREGIR" && "Corregir preparación"}
-                {operacion === "DESPACHAR" && "Despachar a la Tiendita"}
-              </legend>
-              <p>
-                {operacion === "CORREGIR"
-                  ? "Indique la cantidad total preparada correcta."
-                  : "Indique únicamente las cantidades correspondientes a esta operación."}
-              </p>
-              <div className="pm-tabla-contenedor">
-                <table className="pm-tabla">
-                  <thead>
-                    <tr>
-                      <th>Artículo</th>
-                      <th>Solicitado</th>
-                      <th>Preparado</th>
-                      <th>Despachado</th>
-                      <th>Máximo permitido</th>
-                      <th>Cantidad</th>
-                      {operacion === "DESPACHAR" && <th>Observaciones</th>}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {pedido.articulos.map(a => {
-                      const maximo = operacion === "PREPARAR"
-                        ? diferencia(a.cantidad, a.cantidadPreparada)
-                        : operacion === "DESPACHAR"
-                          ? diferencia(a.cantidadPreparada, a.cantidadEnviada)
-                          : a.cantidad;
-                      if (!maximo && operacion !== "CORREGIR") return null;
-                      return (
-                        <tr key={a._id}>
-                          <td className="pm-izquierda">{a.descripcion}</td>
-                          <td>{a.cantidad}</td>
-                          <td>{a.cantidadPreparada}</td>
-                          <td>{a.cantidadEnviada}</td>
-                          <td>{maximo}</td>
-                          <td>
-                            <input className="pm-cantidad" type="number"
-                              min={operacion === "CORREGIR" ? a.cantidadEnviada : 0}
-                              max={maximo} step="0.000001"
-                              value={cantidades[a._id] ?? ""}
-                              onChange={e => cambiarCantidad(a._id, e.target.value)} />
-                          </td>
-                          {operacion === "DESPACHAR" && (
-                            <td>
-                              <input value={notasArticulos[a._id] || ""}
-                                onChange={e => cambiarNota(a._id, e.target.value)} />
-                            </td>
-                          )}
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-              {operacion === "CORREGIR" && (
-                <label className="pm-campo">
-                  Motivo de la corrección
-                  <textarea rows="3" value={motivo}
-                    onChange={e => setMotivo(e.target.value)} />
-                </label>
-              )}
-              <label className="pm-campo">
-                Observaciones generales
-                <textarea rows="3" value={observaciones}
-                  onChange={e => setObservaciones(e.target.value)} />
-              </label>
-              {operacion === "DESPACHAR" && (
-                <fieldset className="pm-subseccion">
-                  <legend>Fotografías del despacho (obligatorias)</legend>
-                  <input type="file" accept="image/jpeg,image/png,image/webp"
-                    multiple onChange={seleccionarFotografias} />
-                  <p>Fotografías seleccionadas: {fotografias.length} de 6</p>
-                  {fotografias.map((foto, i) => (
-                    <div className="pm-archivo" key={i}>
-                      <span>{foto.name}</span>
-                      <button className="pm-volver"
-                        onClick={() => setFotografias(anterior =>
-                          anterior.filter((_, indice) => indice !== i)
-                        )}>QUITAR</button>
-                    </div>
-                  ))}
-                </fieldset>
-              )}
-              <div className="pm-acciones">
-                <button className="pm-boton" onClick={guardarOperacion}>
-                  {procesando ? "GUARDANDO..." : "CONFIRMAR OPERACIÓN"}
-                </button>
-                <button className="pm-volver"
-                  onClick={limpiarOperacion}>CANCELAR</button>
-              </div>
-            </fieldset>
-          )}
+  <div className="pm-acciones">
+    {activo && pedido.estado === "ENVIADO_MONASTERIO" && (
+      <button className="pm-boton" disabled={procesando}
+        onClick={recibirPedido}>
+        CONFIRMAR RECEPCIÓN
+      </button>
+    )}
+    {puedeDespachar && (
+      <button className="pm-boton" disabled={procesando}
+        onClick={abrirOperacion}>
+        DESPACHAR PEDIDO A LA TIENDA
+      </button>
+    )}
+  </div>
+)}
+          {operacion === "DESPACHAR" && (
+  <fieldset className="pm-seccion pm-seccion-amplia" disabled={procesando}>
+    <legend>Despachar pedido a la Tiendita</legend>
+    <p>
+      Verifique las cantidades que desea despachar.
+      Puede modificarlas si realiza un despacho parcial.
+    </p>
+    <div className="pm-tabla-contenedor">
+      <table className="pm-tabla">
+        <thead>
+          <tr>
+            <th>Artículo</th>
+            <th>Solicitado</th>
+            <th>Despachado</th>
+            <th>Pendiente</th>
+            <th>Cantidad a despachar</th>
+            <th>Observaciones</th>
+          </tr>
+        </thead>
+        <tbody>
+          {pedido.articulos.map(a => {
+            const maximo = diferencia(a.cantidad, a.cantidadEnviada);
+            if (!maximo) return null;
+            return (
+              <tr key={a._id}>
+                <td className="pm-izquierda">{a.descripcion}</td>
+                <td>{a.cantidad}</td>
+                <td>{a.cantidadEnviada}</td>
+                <td>{maximo}</td>
+                <td>
+                  <input className="pm-cantidad" type="number"
+                    min="0" max={maximo} step="0.000001"
+                    value={cantidades[a._id] ?? ""}
+                    onChange={e => cambiarCantidad(a._id, e.target.value)} />
+                </td>
+                <td>
+                  <input value={notasArticulos[a._id] || ""}
+                    onChange={e => cambiarNota(a._id, e.target.value)} />
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+    <label className="pm-campo">
+      Observaciones generales del despacho
+      <textarea rows="3" value={observaciones}
+        onChange={e => setObservaciones(e.target.value)} />
+    </label>
+    <fieldset className="pm-subseccion">
+      <legend>Fotografías del despacho (obligatorias)</legend>
+      <input type="file" accept="image/jpeg,image/png,image/webp"
+        multiple onChange={seleccionarFotografias} />
+      <p>Fotografías seleccionadas: {fotografias.length} de 6</p>
+      {fotografias.map((foto, i) => (
+        <div className="pm-archivo" key={i}>
+          <span>{foto.name}</span>
+          <button className="pm-volver"
+            onClick={() => setFotografias(anterior =>
+              anterior.filter((_, indice) => indice !== i)
+            )}>QUITAR</button>
+        </div>
+      ))}
+    </fieldset>
+    <div className="pm-acciones">
+      <button className="pm-boton" onClick={guardarOperacion}>
+        {procesando ? "GUARDANDO..." : "CONFIRMAR DESPACHO"}
+      </button>
+      <button className="pm-volver" onClick={limpiarOperacion}>
+        CANCELAR
+      </button>
+    </div>
+  </fieldset>
+)}
           <fieldset className="pm-seccion pm-seccion-amplia">
             <legend>Historial de despachos</legend>
             {!envios.length && <p>No se han registrado despachos.</p>}
