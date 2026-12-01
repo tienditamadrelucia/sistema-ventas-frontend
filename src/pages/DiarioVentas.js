@@ -90,7 +90,8 @@ const DiarioVentas = () => {
     totalPuntoBs: 0,
     totalPagomovilBs: 0,
     totalEfectivoD: 0,
-    totalZelle: 0
+    totalZelle: 0,
+    totalBinanceUSDT: 0
   });
   const [procesando, setProcesando] = useState(false);
 
@@ -620,6 +621,11 @@ const cambiarVerificacion = async (accion) => {
 
             {item.pagos.zelle > 0 && (
             <div>{"Zelle:".padEnd(15) + formatoVE(item.pagos.zelle)}</div>
+            )}  
+            {item.pagos.binanceUSDT > 0 && (
+              <div style={{ color: "#967000" }}>
+                {"Binance:".padEnd(15) + formatoVE(item.pagos.binanceUSDT) + " USDT"}
+              </div>
             )}
 
             </div>
@@ -735,6 +741,7 @@ const cambiarVerificacion = async (accion) => {
             <th>Pago Móvil Bs</th>
             <th>Efectivo $</th>
             <th>Zelle</th>
+            <th>Binance USDT</th>
           </tr>
           </thead>
 
@@ -748,6 +755,9 @@ const cambiarVerificacion = async (accion) => {
               <td>{formatoVE(totales.totalPagomovilBs)}</td>
               <td>{formatoVE(totales.totalEfectivoD)}</td>
               <td>{formatoVE(totales.totalZelle)}</td>
+              <td style={{ fontWeight: "bold", color: "#967000" }}>
+                {formatoVE(totales.totalBinanceUSDT)}
+              </td>
             </tr>
           </tbody>
         </table>

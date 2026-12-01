@@ -66,6 +66,7 @@ const Consulta = () => {
 
     // Totales pagados en cada moneda
     const [totalUSD, setTotalUSD] = useState(0);
+    const [totalUSDT, setTotalUSDT] = useState(0);
     const [totalBs, setTotalBs] = useState(0);
     const [totalP, setTotalP] = useState(0);
 
@@ -264,6 +265,7 @@ const formatoVE = (valor) => {
 
   // Totales pagados
       setTotalUSD(0);
+      setTotalUSDT(0);
       setTotalBsPagado(0);
       setTotalPPagado(0);
 
@@ -468,6 +470,7 @@ const formatoVE = (valor) => {
     //setDetalleFactura([]);       // si lo usas    
     // Totales pagados
     setTotalUSD(0);
+    setTotalUSDT(0);
     setTotalBsPagado(0);
     setTotalPPagado(0);
 
@@ -562,7 +565,6 @@ const formatoVE = (valor) => {
 ) => {
   try {
     const ventaCalculo = ventaActual || venta;
-
     if (!ventaCalculo || ventaCalculo.total == null) {
       console.error("Venta incompleta, no se puede calcular el crédito");
       return;
@@ -572,85 +574,68 @@ const formatoVE = (valor) => {
     let totalDolares = 0;
     let totalBolivares = 0;
     let totalPesos = 0;
+    let totalBinance = 0;
     let movimientosSinTasa = 0;
 
-    // CALCULAR CADA MOVIMIENTO CON LA TASA DE SU FECHA
     for (const pago of pagos) {
-      const usd =
-        Number(pago.efectivoD || 0) +
+      const usd = Number(pago.efectivoD || 0) +
         Number(pago.zelle || 0);
 
-      const bs =
-        Number(pago.efectivoBs || 0) +
+      const usdt = Number(pago.binanceUSDT || 0);
+      const tasaUSDT = Number(pago.tasaUSDT ?? 1);
+
+      const bs = Number(pago.efectivoBs || 0) +
         Number(pago.transferenciaBs || 0) +
         Number(pago.puntoBs || 0) +
         Number(pago.pagomovilBs || 0);
 
-      const cop =
-        Number(pago.efectivoP || 0) +
+      const cop = Number(pago.efectivoP || 0) +
         Number(pago.transferenciaP || 0);
 
       totalDolares += usd;
+      totalBinance += usdt;
       totalBolivares += bs;
       totalPesos += cop;
 
       let valorMovimientoUSD = usd;
 
-      if (bs !== 0 || cop !== 0) {
-        const tasas = await obtenerTasasPorFecha(pago.fecha);
-
-        if (!tasas) {
+      if (usdt !== 0) {
+        if (!Number.isFinite(tasaUSDT) || tasaUSDT <= 0) {
           movimientosSinTasa++;
-          console.error("Abono sin tasa histórica:", {
-            id: pago._id,
-            factura: pago.factura,
-            fecha: pago.fecha,
-            bs,
-            cop
-          });
-          totalPagadoUSD += usd;
-          continue;
-        }
-
-        if (bs !== 0) {
-          valorMovimientoUSD += bs / tasas.tasaD;
-        }
-
-        if (cop !== 0) {
-          valorMovimientoUSD += cop / tasas.tasaP;
+        } else {
+          valorMovimientoUSD += usdt * tasaUSDT;
         }
       }
 
-      // Los vueltos negativos descuentan del pago.
+      if (bs !== 0 || cop !== 0) {
+        const tasas = await obtenerTasasPorFecha(pago.fecha);
+        if (!tasas) {
+          movimientosSinTasa++;
+          totalPagadoUSD += valorMovimientoUSD;
+          continue;
+        }
+        if (bs !== 0) valorMovimientoUSD += bs / tasas.tasaD;
+        if (cop !== 0) valorMovimientoUSD += cop / tasas.tasaP;
+      }
+
       totalPagadoUSD += valorMovimientoUSD;
     }
 
-    // TOTALES REGISTRADOS EN CADA MONEDA
     setTotalUSD(totalDolares);
+    setTotalUSDT(totalBinance);
     setTotalBsPagado(totalBolivares);
     setTotalPPagado(totalPesos);
 
-    // NO MOSTRAR UN SALDO DEFINITIVO SI FALTAN TASAS
     if (movimientosSinTasa > 0) {
-      console.warn(
-        `${movimientosSinTasa} movimientos no pudieron convertirse por falta de tasas.`
-      );
+      console.warn("Existen movimientos sin tasas válidas.");
       setRestaUSD(NaN);
-      setRestaBs(
-        Number.isFinite(td) && td > 0 ? saldoUSD * td : NaN
-      );
-      setRestaP(
-        Number.isFinite(tpeso) && tpeso > 0
-        ? saldoUSD * tpeso
-        : NaN
-      );
+      setRestaBs(NaN);
+      setRestaP(NaN);
       return;
     }
 
-    // CALCULAR SALDO EN DÓLARES
     const totalFacturaUSD = Number(ventaCalculo.total);
     let saldoUSD = totalFacturaUSD - totalPagadoUSD;
-
     const TOLERANCIA_USD = 0.25;
 
     if (Math.abs(saldoUSD) <= TOLERANCIA_USD) {
@@ -659,7 +644,6 @@ const formatoVE = (valor) => {
 
     setRestaUSD(saldoUSD);
 
-    // EQUIVALENCIAS DEL SALDO
     const td = tasasSaldo
       ? Number(tasasSaldo.tasaD)
       : Number(tasaDolar);
@@ -668,16 +652,14 @@ const formatoVE = (valor) => {
       ? Number(tasasSaldo.tasaP)
       : Number(tasaPeso);
 
-    setRestaBs(td ? saldoUSD * td : 0);
-    setRestaP(tpeso ? saldoUSD * tpeso : 0);
-
-    // IMPORTANTE:
-    // Consultar una factura NO cambia su estado.
-    // La cancelación definitiva del crédito debe
-    // gestionarse mediante un proceso independiente.
+    setRestaBs(td > 0 ? saldoUSD * td : NaN);
+    setRestaP(tpeso > 0 ? saldoUSD * tpeso : NaN);
 
   } catch (error) {
     console.error("Error calculando totales del crédito:", error);
+    setRestaUSD(NaN);
+    setRestaBs(NaN);
+    setRestaP(NaN);
   }
 };
 
@@ -1037,6 +1019,7 @@ const abrirModalPagoConFecha = async () => {
             <th style={{ border:"1px solid #ccc", padding:"6px", width:"70px", fontFamily:"Arial Black" }}>Pago Móvil</th>
             <th style={{ border:"1px solid #ccc", padding:"6px", width:"70px", fontFamily:"Arial Black" }}>Efectivo $</th>
             <th style={{ border:"1px solid #ccc", padding:"6px", width:"70px", fontFamily:"Arial Black" }}>Zelle</th>
+            <th style={{ border:"1px solid #ccc", padding:"6px", width:"90px", fontFamily:"Arial Black" }}>Binance USDT</th>
             {esAdministrador && (
               <th
                 style={{
@@ -1075,6 +1058,14 @@ const abrirModalPagoConFecha = async () => {
 
               <td style={{ border:"1px solid #ccc", padding:"4px" }}>{formatoVE(p.efectivoD)}</td>
               <td style={{ border:"1px solid #ccc", padding:"4px" }}>{formatoVE(p.zelle)}</td>
+              <td style={{ border:"1px solid #ccc", padding:"4px", textAlign:"right" }}>
+                {formatoVE(p.binanceUSDT)}
+                {Number(p.binanceUSDT || 0) > 0 && (
+                <div style={{ fontSize:"10px", color:"#777", overflowWrap:"anywhere" }}>
+                  Ref: {p.referenciaBinance || "Sin referencia"}
+                </div>
+                )}
+              </td>
               {esAdministrador && (
                 <td
                   style={{
@@ -1111,7 +1102,7 @@ const abrirModalPagoConFecha = async () => {
     {esCredito && (
       <>
       <div style={{ textAlign: "left", marginTop: "1px", fontSize: "18px", fontWeight: "bold"}}>
-        Total Pagado: USD: {totalUSD.toFixed(2)} ---- Bs.: {formatoVE(totalBsPagado.toFixed(2))} ---- Pesos: {formatoVE(totalPPagado.toFixed(2))}
+        Total Pagado: USD: {formatoVE(totalUSD)} ---- USDT: {formatoVE(totalUSDT)} ---- Bs.: {formatoVE(totalBsPagado)} ---- Pesos: {formatoVE(totalPPagado)}
         ------------------------ Resta por Pagar: USD: {restaUSD.toFixed(2)} ---- Bs.: {formatoVE(restaBs.toFixed(2))} ---- Pesos: {formatoVE(restaP.toFixed(2))}
       </div>
       </>
@@ -1142,7 +1133,7 @@ const abrirModalPagoConFecha = async () => {
   
   {esCredito && (
     <button 
-      disabled={procesando}
+      disabled={procesando || !Number.isFinite(restaUSD) || restaUSD <= 0}
       onClick={() => setMostrarFechaAbono(true)} 
       style={estiloBotonGuardar}
       className="btn-abono"
