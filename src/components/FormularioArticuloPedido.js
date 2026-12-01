@@ -8,6 +8,9 @@ export default function FormularioArticuloPedido({
 }) {
   const tipo = articulo.tipoFormulario;
   const esOrnamento = tipo === "ORNAMENTO" || tipo === "MANTEL";
+  const admiteFotos = ["ORNAMENTOS", "MANUALIDADES"].includes(articulo.categoria);
+  const fotos = articulo.fotografias || [];
+
   return (
     <>
       {/* CATEGORÍA Y PRODUCTO */}
@@ -103,7 +106,8 @@ export default function FormularioArticuloPedido({
                 ].map(([campo, etiqueta]) => (
                   <div className="rp-campo" key={campo}>
                     <label>{etiqueta}</label>
-                    <input type="number" min={campo === "caida" ? "0" : "0.01"}
+                    <input type="number"
+                      min={campo === "caida" ? "0" : "0.01"}
                       max="10000" step="any"
                       value={articulo.medidasAltar?.[campo] ?? ""}
                       onChange={e => cambiarMedidaAltar(campo, e.target.value)} />
@@ -139,11 +143,12 @@ export default function FormularioArticuloPedido({
           {/* PRESENTACIÓN */}
           {tipo === "EMPLATADO" && (
             <div className="rp-campo">
-              <label>Presentación</label>
-              <select value={articulo.presentacion || "EMPLATADO"}
+              <label>Presentación *</label>
+              <select value={articulo.presentacion || ""}
                 onChange={e => cambiarArticulo("presentacion", e.target.value)}>
-                <option value="EMPLATADO">EMPLATADO</option>
-                <option value="EMPACADO">EMPACADO</option>
+                <option value="">Seleccione la presentación</option>
+                <option value="EMPLATADO CALIENTE">EMPLATADO CALIENTE</option>
+                <option value="SIN EMPLATAR FRÍO">SIN EMPLATAR FRÍO</option>
               </select>
             </div>
           )}
@@ -167,33 +172,42 @@ export default function FormularioArticuloPedido({
           </div>
 
           {/* FOTOGRAFÍAS */}
-          <fieldset className="rp-subseccion">
-            <legend>FOTOGRAFÍAS DEL ARTÍCULO</legend>
-            <input type="file" multiple
-              accept="image/jpeg,image/png,image/webp"
-              onChange={e => {
-                seleccionarFotografias(e.target.files);
-                e.target.value = "";
-              }} />
-            <div className="rp-fotografias">
-              {(articulo.fotografias || []).map((foto, i) => (
-                <div className="rp-fotografia" key={foto._id || i}>
-                  {foto.url && (
-                    <a href={foto.url} target="_blank" rel="noreferrer">
-                      <img src={foto.url} alt="Referencia del artículo" />
-                    </a>
-                  )}
-                  <span>{foto.nombreOriginal || foto.name}</span>
-                  {!foto._id && (
+          {(admiteFotos || fotos.length > 0) && (
+            <fieldset className="rp-subseccion">
+              <legend>FOTOGRAFÍAS DEL ARTÍCULO</legend>
+              {admiteFotos && (
+                <input type="file" multiple
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={e => {
+                    seleccionarFotografias(e.target.files);
+                    e.target.value = "";
+                  }} />
+              )}
+              {!admiteFotos && fotos.length > 0 && (
+                <p className="rp-error">
+                  Retire estas fotografías. Esta categoría no admite fotografías de referencia.
+                </p>
+              )}
+              <div className="rp-fotografias">
+                {fotos.map((foto, i) => (
+                  <div className="rp-fotografia" key={foto._id || i}>
+                    {foto.url && (
+                      <a href={foto.url} target="_blank" rel="noreferrer">
+                        <img src={foto.url} alt="Referencia del artículo" />
+                      </a>
+                    )}
+                    <span>{foto.nombreOriginal || foto.name}</span>
                     <button type="button" className="rp-icono"
                       title="Retirar fotografía"
-                      onClick={() => retirarFotografia(i)}>🗑️</button>
-                  )}
-                </div>
-              ))}
-            </div>
-            <p>Fotografías adjuntas: {articulo.fotografias?.length || 0}</p>
-          </fieldset>
+                      onClick={() => retirarFotografia(i)}>
+                      🗑️
+                    </button>
+                  </div>
+                ))}
+              </div>
+              <p>Fotografías adjuntas: {fotos.length}</p>
+            </fieldset>
+          )}
 
           {/* BOTONES */}
           <div className="rp-acciones">

@@ -3,53 +3,36 @@ import { useNavigate } from "react-router-dom";
 import Encabezado from "../components/Encabezado";
 import { buscarClientesPedidos } from "../services/clientes";
 import {
-  productosParaPedidos,
-  crearPedido,
-  modificarPedido,
-  agregarFotografiasPedido,
-  enviarPedidoMonasterio,
-  consultarPedido
+  productosParaPedidos, crearPedido, modificarPedido,
+  agregarFotografiasPedido, retirarFotografiaPedido,
+  enviarPedidoMonasterio, consultarPedido
 } from "../services/pedidosAPI";
 import FormularioArticuloPedido from "../components/FormularioArticuloPedido";
 import "./RegistrarPedido.css";
 
 const CATEGORIAS = ["ORNAMENTOS", "MANUALIDADES", "GRANJA", "COMIDAS"];
+const CATEGORIAS_FOTOS = ["ORNAMENTOS", "MANUALIDADES"];
+const PRESENTACIONES = ["EMPLATADO CALIENTE", "SIN EMPLATAR FRÍO"];
 
 const articuloInicial = () => ({
-  productoId: "",
-  codigo: "",
-  descripcion: "",
-  medida: "",
-  categoria: "",
-  tipoFormulario: "GENERAL",
-  cantidad: "",
-  color: "",
-  talla: "",
-  medidasEspeciales: "",
+  productoId: "", codigo: "", descripcion: "", medida: "",
+  categoria: "", tipoFormulario: "GENERAL", cantidad: "",
+  color: "", talla: "", medidasEspeciales: "",
   medidasAltar: { largo: "", ancho: "", caida: "", unidad: "cm" },
-  bordado: "",
-  tipoCarne: "",
-  presentacion: "",
-  sabor: "",
-  observaciones: "",
-  fotografias: []
+  bordado: "", tipoCarne: "", presentacion: "", sabor: "",
+  observaciones: "", fotografias: []
 });
 
 const formularioInicial = () => ({
-  clienteId: null,
-  cliente: "",
-  telefono: "",
-  fechaEntrega: "",
-  horaEntrega: "",
-  observaciones: ""
+  clienteId: null, identificacion: "", cliente: "",
+  telefono: "", direccion: "", fechaEntrega: "",
+  horaEntrega: "", observaciones: ""
 });
 
 function fechaActualVenezuela() {
   return new Intl.DateTimeFormat("en-CA", {
     timeZone: "America/Caracas",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit"
+    year: "numeric", month: "2-digit", day: "2-digit"
   }).format(new Date());
 }
 
@@ -72,9 +55,9 @@ export default function RegistrarPedido() {
   const [mensaje, setMensaje] = useState("");
   const [error, setError] = useState("");
 
-  const enviado = Boolean(
-    pedidoGuardado && pedidoGuardado.estado !== "SIN_ENVIAR"
-  );
+  const enviado = Boolean(pedidoGuardado && pedidoGuardado.estado !== "SIN_ENVIAR");
+  const bloqueado = procesando || enviado || buscandoClientes;
+  const admiteFotos = articulos.some(a => CATEGORIAS_FOTOS.includes(a.categoria));
 
   function cambiarCampo(campo, valor) {
     setFormulario(prev => ({ ...prev, [campo]: valor }));
@@ -84,11 +67,10 @@ export default function RegistrarPedido() {
     setModoCliente(modo);
     setBuscarCliente("");
     setClientes([]);
+    setError("");
     setFormulario(prev => ({
-      ...prev,
-      clienteId: null,
-      cliente: "",
-      telefono: ""
+      ...prev, clienteId: null, identificacion: "",
+      cliente: "", telefono: "", direccion: ""
     }));
   }
 
@@ -96,41 +78,39 @@ export default function RegistrarPedido() {
     setFormulario(prev => ({
       ...prev,
       clienteId: cliente._id,
-      cliente: cliente.nombreCompleto,
-      telefono: cliente.telefono || ""
+      identificacion: cliente.identificacion || "",
+      cliente: cliente.nombreCompleto || "",
+      telefono: cliente.telefono || "",
+      direccion: cliente.direccion || ""
     }));
     setBuscarCliente("");
     setClientes([]);
+    setError("");
   }
 
-  // BUSCAR CLIENTES
-  useEffect(() => {
-    let vigente = true;
+  // BUSCAR CLIENTES MEDIANTE BOTÓN
+  async function buscarClienteRegistrado() {
+    if (bloqueado) return;
     const texto = buscarCliente.trim();
-    if (modoCliente !== "REGISTRADO" || texto.length < 2) {
-      setClientes([]);
-      setBuscandoClientes(false);
+    setError("");
+    setClientes([]);
+    if (texto.length < 2) {
+      setError("Escriba el nombre, identificación o teléfono del cliente.");
       return;
     }
     setBuscandoClientes(true);
-    const temporizador = setTimeout(async () => {
-      try {
-        const resultados = await buscarClientesPedidos(texto);
-        if (vigente) setClientes(resultados);
-      } catch (err) {
-        if (vigente) {
-          setClientes([]);
-          setError(err.message);
-        }
-      } finally {
-        if (vigente) setBuscandoClientes(false);
+    try {
+      const resultados = await buscarClientesPedidos(texto);
+      setClientes(resultados);
+      if (!resultados.length) {
+        setError("No se encontraron clientes con esos datos.");
       }
-    }, 350);
-    return () => {
-      vigente = false;
-      clearTimeout(temporizador);
-    };
-  }, [buscarCliente, modoCliente]);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBuscandoClientes(false);
+    }
+  }
 
   // CARGAR PRODUCTOS HABILITADOS
   useEffect(() => {
@@ -141,16 +121,20 @@ export default function RegistrarPedido() {
       return;
     }
     setCargandoProductos(true);
-    productosParaPedidos(categoria)
-      .then(datos => {
-        if (vigente) setProductos(datos.productos || []);
-      })
-      .catch(err => {
+    async function cargar() {
+      try {
+        const respuesta = await productosParaPedidos(categoria);
+        if (vigente) {
+          setProductos(Array.isArray(respuesta)
+            ? respuesta : respuesta.productos || []);
+        }
+      } catch (err) {
         if (vigente) setError(err.message);
-      })
-      .finally(() => {
+      } finally {
         if (vigente) setCargandoProductos(false);
-      });
+      }
+    }
+    cargar();
     return () => { vigente = false; };
   }, [categoria]);
 
@@ -167,6 +151,7 @@ export default function RegistrarPedido() {
       setArticulo(articuloInicial());
       return;
     }
+    const tipo = producto.tipoFormularioPedido || "GENERAL";
     setArticulo({
       ...articuloInicial(),
       productoId: producto._id,
@@ -174,8 +159,9 @@ export default function RegistrarPedido() {
       descripcion: producto.descripcion,
       medida: producto.medida || "",
       categoria: producto.categoriaPedido,
-      tipoFormulario: producto.tipoFormularioPedido || "GENERAL",
-      cantidad: "1"
+      tipoFormulario: tipo,
+      cantidad: "1",
+      presentacion: tipo === "EMPLATADO" ? "EMPLATADO CALIENTE" : ""
     });
   }
 
@@ -185,15 +171,13 @@ export default function RegistrarPedido() {
 
   function cambiarMedidaAltar(campo, valor) {
     setArticulo(prev => ({
-      ...prev,
-      medidasAltar: { ...prev.medidasAltar, [campo]: valor }
+      ...prev, medidasAltar: { ...prev.medidasAltar, [campo]: valor }
     }));
   }
-    // VALIDAR ARTÍCULO
+
+  // VALIDAR ARTÍCULO
   function validarArticulo() {
-    if (!articulo.productoId) {
-      throw new Error("Seleccione un producto.");
-    }
+    if (!articulo.productoId) throw new Error("Seleccione un producto.");
     const cantidad = Number(articulo.cantidad);
     if (!Number.isFinite(cantidad) || cantidad <= 0) {
       throw new Error("Ingrese una cantidad válida.");
@@ -205,29 +189,28 @@ export default function RegistrarPedido() {
         !Number.isFinite(Number(largo)) ||
         !Number.isFinite(Number(ancho)) ||
         !Number.isFinite(Number(caida)) ||
-        Number(largo) <= 0 || Number(ancho) <= 0 ||
-        Number(caida) < 0
-      ) {
-        throw new Error("Ingrese las medidas completas del mantel.");
-      }
+        Number(largo) <= 0 || Number(ancho) <= 0 || Number(caida) < 0
+      ) throw new Error("Ingrese las medidas completas del mantel.");
     }
-    if (
-      ["COMBO", "EMPLATADO"].includes(articulo.tipoFormulario) &&
-      !articulo.tipoCarne
-    ) {
+    if (["COMBO", "EMPLATADO"].includes(articulo.tipoFormulario) && !articulo.tipoCarne) {
       throw new Error("Seleccione el tipo de carne.");
     }
-    if (
-      articulo.tipoFormulario === "PONCHE" &&
-      !articulo.sabor.trim()
-    ) {
+    if (articulo.tipoFormulario === "EMPLATADO" &&
+        !PRESENTACIONES.includes(articulo.presentacion)) {
+      throw new Error("Seleccione la presentación de la comida.");
+    }
+    if (articulo.tipoFormulario === "PONCHE" && !articulo.sabor.trim()) {
       throw new Error("Indique el sabor del ponche.");
+    }
+    if (!CATEGORIAS_FOTOS.includes(articulo.categoria) &&
+        articulo.fotografias?.length) {
+      throw new Error("Esta categoría no admite fotografías.");
     }
   }
 
   // AGREGAR O ACTUALIZAR ARTÍCULO
   function agregarArticulo() {
-    if (enviado || procesando) return;
+    if (bloqueado) return;
     setError("");
     setMensaje("");
     try {
@@ -239,19 +222,14 @@ export default function RegistrarPedido() {
         ...articulo,
         cantidad: Number(articulo.cantidad),
         medidasAltar: {
-          largo: articulo.medidasAltar.largo === ""
-            ? null : Number(articulo.medidasAltar.largo),
-          ancho: articulo.medidasAltar.ancho === ""
-            ? null : Number(articulo.medidasAltar.ancho),
-          caida: articulo.medidasAltar.caida === ""
-            ? null : Number(articulo.medidasAltar.caida),
+          largo: articulo.medidasAltar.largo === "" ? null : Number(articulo.medidasAltar.largo),
+          ancho: articulo.medidasAltar.ancho === "" ? null : Number(articulo.medidasAltar.ancho),
+          caida: articulo.medidasAltar.caida === "" ? null : Number(articulo.medidasAltar.caida),
           unidad: "cm"
         }
       };
       if (indiceEdicion !== null) {
-        setArticulos(prev => prev.map((item, i) =>
-          i === indiceEdicion ? nuevo : item
-        ));
+        setArticulos(prev => prev.map((item, i) => i === indiceEdicion ? nuevo : item));
         setMensaje("Artículo actualizado correctamente.");
       } else {
         setArticulos(prev => [...prev, nuevo]);
@@ -264,14 +242,19 @@ export default function RegistrarPedido() {
     }
   }
 
-  // EDITAR ARTÍCULO
   function editarArticulo(indice) {
-    if (enviado || procesando) return;
+    if (bloqueado) return;
     const seleccionado = articulos[indice];
     if (!seleccionado) return;
     setCategoria(seleccionado.categoria);
     setArticulo({
       ...seleccionado,
+      presentacion: seleccionado.tipoFormulario === "EMPLATADO"
+        ? (PRESENTACIONES.includes(seleccionado.presentacion)
+          ? seleccionado.presentacion
+          : seleccionado.presentacion === "EMPACADO"
+            ? "SIN EMPLATAR FRÍO" : "EMPLATADO CALIENTE")
+        : "",
       medidasAltar: {
         largo: seleccionado.medidasAltar?.largo ?? "",
         ancho: seleccionado.medidasAltar?.ancho ?? "",
@@ -284,7 +267,6 @@ export default function RegistrarPedido() {
     setMensaje("");
   }
 
-  // CANCELAR EDICIÓN
   function cancelarEdicionArticulo() {
     setArticulo(articuloInicial());
     setIndiceEdicion(null);
@@ -292,21 +274,15 @@ export default function RegistrarPedido() {
     setMensaje("");
   }
 
-  // RETIRAR ARTÍCULO
   function retirarArticulo(indice) {
-    if (enviado || procesando) return;
+    if (bloqueado) return;
     const seleccionado = articulos[indice];
     if (!seleccionado) return;
-    if (
-      seleccionado._id &&
-      seleccionado.fotografias?.some(foto => foto._id)
-    ) {
+    if (seleccionado._id && seleccionado.fotografias?.some(foto => foto._id)) {
       setError("Retire primero las fotografías guardadas del artículo.");
       return;
     }
-    if (!window.confirm(`¿Retirar ${seleccionado.descripcion} del pedido?`)) {
-      return;
-    }
+    if (!window.confirm(`¿Retirar ${seleccionado.descripcion} del pedido?`)) return;
     setArticulos(prev => prev.filter((_, i) => i !== indice));
     cancelarEdicionArticulo();
     setMensaje("Artículo retirado del pedido.");
@@ -330,14 +306,16 @@ export default function RegistrarPedido() {
     return nuevas;
   }
 
-  // FOTOGRAFÍAS DEL ARTÍCULO
   function seleccionarFotografiasArticulo(archivos) {
-    if (enviado || procesando) return;
+    if (bloqueado) return;
+    if (!CATEGORIAS_FOTOS.includes(articulo.categoria)) {
+      setError("Esta categoría no requiere fotografías.");
+      return;
+    }
     try {
       const nuevas = validarFotografias(archivos, articulo.fotografias);
       setArticulo(prev => ({
-        ...prev,
-        fotografias: [...prev.fotografias, ...nuevas]
+        ...prev, fotografias: [...prev.fotografias, ...nuevas]
       }));
       setError("");
     } catch (err) {
@@ -345,21 +323,43 @@ export default function RegistrarPedido() {
     }
   }
 
-  function retirarFotografiaArticulo(indice) {
-    if (enviado || procesando) return;
-    if (articulo.fotografias[indice]?._id) {
-      setError("Esta fotografía ya está guardada en el servidor.");
+  async function retirarFotografiaArticulo(indice) {
+    if (bloqueado) return;
+    const foto = articulo.fotografias[indice];
+    if (!foto) return;
+    if (!foto._id) {
+      setArticulo(prev => ({
+        ...prev, fotografias: prev.fotografias.filter((_, i) => i !== indice)
+      }));
       return;
     }
-    setArticulo(prev => ({
-      ...prev,
-      fotografias: prev.fotografias.filter((_, i) => i !== indice)
-    }));
+    if (!pedidoGuardado?._id || !articulo._id) return;
+    if (!window.confirm("¿Eliminar esta fotografía del pedido?")) return;
+    setProcesando(true);
+    setError("");
+    try {
+      await retirarFotografiaPedido(pedidoGuardado._id, foto._id, articulo._id);
+      setArticulo(prev => ({
+        ...prev, fotografias: prev.fotografias.filter(f => f._id !== foto._id)
+      }));
+      setArticulos(prev => prev.map(a => a._id === articulo._id
+        ? { ...a, fotografias: a.fotografias.filter(f => f._id !== foto._id) }
+        : a));
+      const consulta = await consultarPedido(pedidoGuardado._id, "TIENDITA");
+      setPedidoGuardado(consulta.pedido);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setProcesando(false);
+    }
   }
 
-  // FOTOGRAFÍAS GENERALES DEL PEDIDO
   function seleccionarFotografiasPedido(archivos) {
-    if (enviado || procesando) return;
+    if (bloqueado) return;
+    if (!admiteFotos) {
+      setError("Este pedido no requiere fotografías de referencia.");
+      return;
+    }
     try {
       const nuevas = validarFotografias(archivos, fotografias);
       setFotografias(prev => [...prev, ...nuevas]);
@@ -369,46 +369,64 @@ export default function RegistrarPedido() {
     }
   }
 
-  function retirarFotografiaGeneral(indice) {
-    if (enviado || procesando) return;
-    if (fotografias[indice]?._id) {
-      setError("Esta fotografía ya está guardada en el servidor.");
+  async function retirarFotografiaGeneral(indice) {
+    if (bloqueado) return;
+    const foto = fotografias[indice];
+    if (!foto) return;
+    if (!foto._id) {
+      setFotografias(prev => prev.filter((_, i) => i !== indice));
       return;
     }
-    setFotografias(prev => prev.filter((_, i) => i !== indice));
+    if (!pedidoGuardado?._id) return;
+    if (!window.confirm("¿Eliminar esta fotografía del pedido?")) return;
+    setProcesando(true);
+    setError("");
+    try {
+      await retirarFotografiaPedido(pedidoGuardado._id, foto._id);
+      setFotografias(prev => prev.filter(f => f._id !== foto._id));
+      const consulta = await consultarPedido(pedidoGuardado._id, "TIENDITA");
+      setPedidoGuardado(consulta.pedido);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setProcesando(false);
+    }
   }
     // VALIDAR PEDIDO
   function validarPedido() {
     if (modoCliente === "REGISTRADO" && !formulario.clienteId) {
       throw new Error("Seleccione un cliente registrado.");
     }
-    if (!formulario.cliente.trim()) {
-      throw new Error("Ingrese el nombre del cliente.");
-    }
-    if (!formulario.telefono.trim()) {
-      throw new Error("Ingrese el teléfono de contacto.");
-    }
+    if (!formulario.cliente.trim()) throw new Error("Ingrese el nombre del cliente.");
+    if (!formulario.telefono.trim()) throw new Error("Ingrese el teléfono de contacto.");
     if (!formulario.fechaEntrega || !formulario.horaEntrega) {
       throw new Error("Indique la fecha y hora de entrega.");
     }
-    const fecha = new Date(
-      `${formulario.fechaEntrega}T${formulario.horaEntrega}:00-04:00`
-    );
+    const fecha = new Date(`${formulario.fechaEntrega}T${formulario.horaEntrega}:00-04:00`);
     if (!Number.isFinite(fecha.getTime()) || fecha.getTime() <= Date.now()) {
       throw new Error("La fecha y hora de entrega deben ser posteriores al momento actual.");
     }
     if (articulo.productoId || indiceEdicion !== null) {
       throw new Error("Agregue o termine de editar el artículo antes de guardar.");
     }
-    if (articulos.length === 0) {
-      throw new Error("Agregue al menos un artículo al pedido.");
+    if (!articulos.length) throw new Error("Agregue al menos un artículo al pedido.");
+    if (fotografias.length && !admiteFotos) {
+      throw new Error("Retire las fotografías generales antes de guardar este pedido.");
+    }
+    if (articulos.some(a => !CATEGORIAS_FOTOS.includes(a.categoria) && a.fotografias?.length)) {
+      throw new Error("Solo los ornamentos y manualidades admiten fotografías.");
     }
   }
 
-  // PREPARAR DATOS PARA EL SERVIDOR
+  // DATOS PARA EL SERVIDOR
   function datosPedido() {
     return {
-      ...formulario,
+      clienteId: formulario.clienteId,
+      cliente: formulario.cliente,
+      telefono: formulario.telefono,
+      fechaEntrega: formulario.fechaEntrega,
+      horaEntrega: formulario.horaEntrega,
+      observaciones: formulario.observaciones,
       articulos: articulos.map(({ fotografias, ...item }) => item)
     };
   }
@@ -418,55 +436,51 @@ export default function RegistrarPedido() {
     const pendientes = archivos.filter(foto => foto instanceof File);
     for (let i = 0; i < pendientes.length; i += 6) {
       const grupo = pendientes.slice(i, i + 6);
-      await agregarFotografiasPedido(id, grupo, {
-        articuloId: articuloId || ""
-      });
+      await agregarFotografiasPedido(id, grupo, { articuloId: articuloId || "" });
       alCargar(grupo);
     }
   }
 
-  // GUARDAR BORRADOR Y FOTOGRAFÍAS
+  // GUARDAR BORRADOR
   async function guardarBorrador() {
     validarPedido();
     const datos = datosPedido();
-    const respuesta = pedidoGuardado
-      ? await modificarPedido(pedidoGuardado._id, {
-          ...datos,
-          revision: pedidoGuardado.revision
-        })
+    let actual = pedidoGuardado;
+    if (actual?._id) {
+      const consulta = await consultarPedido(actual._id, "TIENDITA");
+      if (consulta.pedido.estado !== "SIN_ENVIAR") {
+        setPedidoGuardado(consulta.pedido);
+        throw new Error("Este pedido ya no se puede modificar.");
+      }
+      if (consulta.pedido.revision !== actual.revision) {
+        throw new Error("El pedido tiene cambios en el servidor. Revise su información antes de continuar.");
+      }
+    }
+    const respuesta = actual
+      ? await modificarPedido(actual._id, { ...datos, revision: actual.revision })
       : await crearPedido(datos);
-
     let guardado = respuesta.pedido;
     const id = guardado._id;
     const articulosLocales = articulos.map((item, i) => ({
-      ...item,
-      _id: guardado.articulos[i]._id
+      ...item, _id: guardado.articulos[i]._id
     }));
-
     setPedidoGuardado(guardado);
     setArticulos(articulosLocales);
-
     try {
-      // FOTOGRAFÍAS GENERALES
-      await cargarFotografias(id, fotografias, "", grupo => {
-        setFotografias(prev => prev.filter(foto => !grupo.includes(foto)));
-      });
-
-      // FOTOGRAFÍAS POR ARTÍCULO
+      if (admiteFotos) {
+        await cargarFotografias(id, fotografias, "", grupo => {
+          setFotografias(prev => prev.filter(foto => !grupo.includes(foto)));
+        });
+      }
       for (const item of articulosLocales) {
+        if (!CATEGORIAS_FOTOS.includes(item.categoria)) continue;
         await cargarFotografias(id, item.fotografias || [], item._id, grupo => {
-          setArticulos(prev => prev.map(art =>
-            art._id === item._id
-              ? {
-                  ...art,
-                  fotografias: art.fotografias.filter(foto => !grupo.includes(foto))
-                }
-              : art
-          ));
+          setArticulos(prev => prev.map(art => art._id === item._id
+            ? { ...art, fotografias: art.fotografias.filter(foto => !grupo.includes(foto)) }
+            : art));
         });
       }
     } finally {
-      // ACTUALIZAR REVISIÓN Y FOTOGRAFÍAS DESDE EL SERVIDOR
       const consulta = await consultarPedido(id, "TIENDITA");
       guardado = consulta.pedido;
       setPedidoGuardado(guardado);
@@ -486,17 +500,15 @@ export default function RegistrarPedido() {
     return guardado;
   }
 
-  // BOTÓN GUARDAR PEDIDO
+  // GUARDAR PEDIDO
   async function guardarPedido() {
-    if (procesando || enviado) return;
+    if (bloqueado) return;
     setProcesando(true);
     setError("");
     setMensaje("");
     try {
       const guardado = await guardarBorrador();
-      setMensaje(
-        `Pedido ${guardado.numeroFormateado} guardado correctamente. Pendiente de enviar al Monasterio.`
-      );
+      setMensaje(`Pedido ${guardado.numeroFormateado} guardado correctamente. Pendiente de enviar al Monasterio.`);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -504,9 +516,9 @@ export default function RegistrarPedido() {
     }
   }
 
-  // BOTÓN ENVIAR AL MONASTERIO
+  // ENVIAR AL MONASTERIO
   async function enviarMonasterio() {
-    if (procesando || enviado) return;
+    if (bloqueado) return;
     setError("");
     setMensaje("");
     try {
@@ -515,23 +527,15 @@ export default function RegistrarPedido() {
       setError(err.message);
       return;
     }
-    if (!window.confirm(
-      "¿Confirma que desea guardar y enviar este pedido al Monasterio?"
-    )) return;
-
+    if (!window.confirm("¿Confirma que desea guardar y enviar este pedido al Monasterio?")) return;
     setProcesando(true);
     try {
       const guardado = await guardarBorrador();
       await enviarPedidoMonasterio(guardado._id, guardado.revision);
-      setPedidoGuardado({
-        ...guardado,
-        estado: "ENVIADO_MONASTERIO"
-      });
+      setPedidoGuardado({ ...guardado, estado: "ENVIADO_MONASTERIO" });
       const consulta = await consultarPedido(guardado._id, "TIENDITA");
       setPedidoGuardado(consulta.pedido);
-      setMensaje(
-        `Pedido ${guardado.numeroFormateado} enviado correctamente al Monasterio.`
-      );
+      setMensaje(`Pedido ${guardado.numeroFormateado} enviado correctamente al Monasterio.`);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -541,11 +545,9 @@ export default function RegistrarPedido() {
 
   // REGISTRAR OTRO PEDIDO
   function nuevoPedido() {
-    if (procesando) return;
-    if (!enviado && (articulos.length || formulario.cliente || pedidoGuardado)) {
-      if (!window.confirm(
-        "¿Desea iniciar otro pedido? Los cambios que no haya guardado se perderán."
-      )) return;
+    if (procesando || buscandoClientes) return;
+    if (!enviado && (articulos.length || formulario.cliente || pedidoGuardado || articulo.productoId)) {
+      if (!window.confirm("¿Desea iniciar otro pedido? Los cambios que no haya guardado se perderán.")) return;
     }
     setFormulario(formularioInicial());
     setModoCliente("REGISTRADO");
@@ -562,31 +564,28 @@ export default function RegistrarPedido() {
     setMensaje("");
   }
 
-  // VOLVER AL MENÚ
   function volverMenu() {
-    if (procesando) return;
+    if (procesando || buscandoClientes) return;
     if (!enviado && (articulos.length || formulario.cliente || articulo.productoId)) {
-      if (!window.confirm(
-        "¿Desea volver al menú? Los cambios que no haya guardado se perderán."
-      )) return;
+      if (!window.confirm("¿Desea volver al menú? Los cambios que no haya guardado se perderán.")) return;
     }
     navigate("/menu");
   }
-    const bloqueado = procesando || enviado;
 
   return (
     <div className="rp-pagina">
       <Encabezado sede="TIENDITA" />
       <h2 className="rp-centrado">REGISTRO DE PEDIDOS</h2>
       <div className="rp-acciones">
-        <button className="rp-volver" onClick={volverMenu} disabled={procesando}>
+        <button className="rp-volver" onClick={volverMenu}
+          disabled={procesando || buscandoClientes}>
           VOLVER AL MENÚ
         </button>
-        <button className="rp-boton" onClick={nuevoPedido} disabled={procesando}>
+        <button className="rp-boton" onClick={nuevoPedido}
+          disabled={procesando || buscandoClientes}>
           NUEVO PEDIDO
         </button>
       </div>
-
       <div className="rp-centrado">
         <p><strong>N.º de pedido:</strong> {pedidoGuardado?.numeroFormateado || "Por asignar"}</p>
         <p><strong>Estado:</strong> {pedidoGuardado?.estado?.replace(/_/g, " ") || "NUEVO PEDIDO"}</p>
@@ -611,20 +610,34 @@ export default function RegistrarPedido() {
         </div>
         {modoCliente === "REGISTRADO" && (
           <div className="rp-campo">
-            <label>Buscar cliente</label>
-            <input value={buscarCliente}
-              placeholder="Nombre, identificación o teléfono"
-              onChange={e => setBuscarCliente(e.target.value)} />
-            {buscandoClientes && <p>Buscando clientes...</p>}
-            {!buscandoClientes && buscarCliente.trim().length >= 2 &&
-              clientes.length === 0 && <p>No se encontraron clientes.</p>}
+            <label>Buscar por nombre, identificación o teléfono</label>
+            <div className="rp-buscador-cliente">
+              <input value={buscarCliente}
+                placeholder="Escriba los datos del cliente..."
+                onChange={e => {
+                  setBuscarCliente(e.target.value);
+                  setClientes([]);
+                  setError("");
+                }}
+                onKeyDown={e => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    buscarClienteRegistrado();
+                  }
+                }} />
+              <button type="button" className="rp-boton"
+                disabled={buscandoClientes}
+                onClick={buscarClienteRegistrado}>
+                {buscandoClientes ? "BUSCANDO..." : "BUSCAR CLIENTE"}
+              </button>
+            </div>
             {clientes.length > 0 && (
               <div className="rp-tabla-contenedor">
                 <table className="rp-tabla">
                   <thead>
                     <tr>
                       <th>Identificación</th>
-                      <th>Nombre</th>
+                      <th>Nombre completo</th>
                       <th>Teléfono</th>
                       <th>Seleccionar</th>
                     </tr>
@@ -651,7 +664,7 @@ export default function RegistrarPedido() {
         )}
         <div className="rp-grid-dos">
           <div className="rp-campo">
-            <label>Nombre del cliente *</label>
+            <label>Nombre completo *</label>
             <input value={formulario.cliente}
               readOnly={modoCliente === "REGISTRADO"}
               onChange={e => cambiarCampo("cliente", e.target.value.toUpperCase())} />
@@ -661,6 +674,18 @@ export default function RegistrarPedido() {
             <input type="tel" value={formulario.telefono}
               onChange={e => cambiarCampo("telefono", e.target.value)} />
           </div>
+          {modoCliente === "REGISTRADO" && formulario.clienteId && (
+            <>
+              <div className="rp-campo">
+                <label>Identificación</label>
+                <input value={formulario.identificacion} readOnly />
+              </div>
+              <div className="rp-campo">
+                <label>Dirección</label>
+                <input value={formulario.direccion} readOnly />
+              </div>
+            </>
+          )}
         </div>
       </fieldset>
 
@@ -684,7 +709,7 @@ export default function RegistrarPedido() {
 
       {/* FORMULARIO DE ARTÍCULOS */}
       {!enviado && (
-        <fieldset className="rp-seccion" disabled={procesando}>
+        <fieldset className="rp-seccion" disabled={bloqueado}>
           <legend>{indiceEdicion === null ? "AGREGAR ARTÍCULO" : "EDITAR ARTÍCULO"}</legend>
           <FormularioArticuloPedido
             categorias={CATEGORIAS}
@@ -704,8 +729,7 @@ export default function RegistrarPedido() {
           />
         </fieldset>
       )}
-
-      {/* LISTADO DE ARTÍCULOS */}
+            {/* LISTADO DE ARTÍCULOS */}
       <fieldset className="rp-seccion rp-seccion-amplia">
         <legend>ARTÍCULOS DEL PEDIDO ({articulos.length})</legend>
         <div className="rp-tabla-contenedor">
@@ -750,18 +774,25 @@ export default function RegistrarPedido() {
                     {item.sabor && <div>Sabor: {item.sabor}</div>}
                   </td>
                   <td className="rp-izquierda">{item.observaciones}</td>
-                  <td>{item.fotografias?.length || 0}</td>
+                  <td>
+                    {CATEGORIAS_FOTOS.includes(item.categoria)
+                      ? item.fotografias?.length || 0 : "—"}
+                  </td>
                   {!enviado && (
                     <td>
-                      <button className="rp-icono" title="Editar"
-                        disabled={procesando} onClick={() => editarArticulo(i)}>✏️</button>
-                      <button className="rp-icono" title="Retirar"
-                        disabled={procesando} onClick={() => retirarArticulo(i)}>🗑️</button>
+                      <button type="button" className="rp-icono" title="Editar"
+                        disabled={bloqueado} onClick={() => editarArticulo(i)}>
+                        ✏️
+                      </button>
+                      <button type="button" className="rp-icono" title="Retirar"
+                        disabled={bloqueado} onClick={() => retirarArticulo(i)}>
+                        🗑️
+                      </button>
                     </td>
                   )}
                 </tr>
               ))}
-              {articulos.length === 0 && (
+              {!articulos.length && (
                 <tr>
                   <td colSpan={enviado ? 9 : 10}>No hay artículos agregados.</td>
                 </tr>
@@ -780,46 +811,58 @@ export default function RegistrarPedido() {
       </fieldset>
 
       {/* FOTOGRAFÍAS GENERALES */}
-      <fieldset className="rp-seccion" disabled={bloqueado}>
-        <legend>FOTOGRAFÍAS DE REFERENCIA</legend>
-        {!enviado && (
-          <input type="file" multiple
-            accept="image/jpeg,image/png,image/webp"
-            onChange={e => {
-              seleccionarFotografiasPedido(e.target.files);
-              e.target.value = "";
-            }} />
-        )}
-        <div className="rp-fotografias">
-          {fotografias.map((foto, i) => (
-            <div className="rp-fotografia" key={foto._id || i}>
-              {foto.url && (
-                <a href={foto.url} target="_blank" rel="noreferrer">
-                  <img src={foto.url} alt="Referencia del pedido" />
-                </a>
-              )}
-              <span>{foto.nombreOriginal || foto.name}</span>
-              {!enviado && !foto._id && (
-                <button className="rp-icono" title="Retirar fotografía"
-                  onClick={() => retirarFotografiaGeneral(i)}>🗑️</button>
-              )}
-            </div>
-          ))}
-        </div>
-        <p>Fotografías adjuntas: {fotografias.length}</p>
-      </fieldset>
+      {(admiteFotos || fotografias.length > 0) && (
+        <fieldset className="rp-seccion" disabled={bloqueado}>
+          <legend>FOTOGRAFÍAS DE REFERENCIA</legend>
+          {!enviado && admiteFotos && (
+            <input type="file" multiple
+              accept="image/jpeg,image/png,image/webp"
+              onChange={e => {
+                seleccionarFotografiasPedido(e.target.files);
+                e.target.value = "";
+              }} />
+          )}
+          {!admiteFotos && fotografias.length > 0 && (
+            <p className="rp-error">
+              Retire estas fotografías. El pedido no contiene ornamentos ni manualidades.
+            </p>
+          )}
+          <div className="rp-fotografias">
+            {fotografias.map((foto, i) => (
+              <div className="rp-fotografia" key={foto._id || i}>
+                {foto.url && (
+                  <a href={foto.url} target="_blank" rel="noreferrer">
+                    <img src={foto.url} alt="Referencia del pedido" />
+                  </a>
+                )}
+                <span>{foto.nombreOriginal || foto.name}</span>
+                {!enviado && (
+                  <button type="button" className="rp-icono"
+                    title="Retirar fotografía"
+                    onClick={() => retirarFotografiaGeneral(i)}>
+                    🗑️
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+          <p>Fotografías adjuntas: {fotografias.length}</p>
+        </fieldset>
+      )}
 
       {/* MENSAJES Y BOTONES FINALES */}
       {error && <p className="rp-error" role="alert">{error}</p>}
       {mensaje && <p className="rp-exito" role="status">{mensaje}</p>}
-      {procesando && <p className="rp-centrado">Procesando, por favor espere...</p>}
+      {procesando && (
+        <p className="rp-centrado">Procesando, por favor espere...</p>
+      )}
       {!enviado && (
         <div className="rp-acciones">
-          <button className="rp-boton" disabled={procesando}
+          <button type="button" className="rp-boton" disabled={bloqueado}
             onClick={guardarPedido}>
             GUARDAR PEDIDO
           </button>
-          <button className="rp-boton" disabled={procesando}
+          <button type="button" className="rp-boton" disabled={bloqueado}
             onClick={enviarMonasterio}>
             ENVIAR AL MONASTERIO
           </button>
