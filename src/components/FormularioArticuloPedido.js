@@ -136,6 +136,7 @@ export default function FormularioArticuloPedido({
                 <option value="">Seleccione</option>
                 <option value="PERNIL">PERNIL</option>
                 <option value="GALLINA">GALLINA</option>
+                <option value="NO APLICA">NO APLICA</option>
               </select>
             </div>
           )}
