@@ -20,6 +20,7 @@ function MenuMonasterio() {
   const [openProductos, setOpenProductos] = useState(false);
   const [openAdministracion, setOpenAdministracion] = useState(false);
   const [procesando, setProcesando] = useState(false);
+  const [openPedidos, setOpenPedidos] = useState(false);
   
   // 🔹 Estados para el usuario y fecha
   const [nombre, setNombre] = useState("");
@@ -534,6 +535,29 @@ function MenuMonasterio() {
             </>
           )}
 
+          {/* PEDIDOS */}
+<button
+  style={botonPrincipal}
+  onClick={() => setOpenPedidos(!openPedidos)}
+>
+  PEDIDOS
+  <span>{openPedidos ? "▲" : "▼"}</span>
+</button>
+{openPedidos && (
+  <>
+    {localStorage.getItem("rolUsuario") === "ADMINISTRADOR" && (
+      <button
+        style={botonSubmenu}
+        onClick={async () => {
+          await registrarAccion("Ingresó a Configuración de Productos para Pedidos");
+          navigate("/configuracion-pedidos");
+        }}
+      >
+        Configurar productos
+      </button>
+    )}
+  </>
+)}
           {/* REPORTES */}
           <button
             style={botonPrincipal}

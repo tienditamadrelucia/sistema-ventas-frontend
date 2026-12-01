@@ -51,6 +51,7 @@ import EnviarLote from "./pages/EnviarLote";
 import RecibirEnvioLote from "./pages/RecibirEnvioLote";
 import Huevos from "./pages/Huevos";
 import DocumentosInventario from "./pages/DocumentosInventario";
+import ConfiguracionPedidos from "./pages/ConfiguracionPedidos";
 
 import ProtectedRoute from "./ProtectedRoute";   // ⭐ IMPORTANTE
 
@@ -158,6 +159,7 @@ function App() {
         <Route path="/documentos-entradas" element={<ProtectedRoute><DocumentosInventario key="documentos-entradas" tipoInicial="ENTRADA"/></ProtectedRoute>}/>
         <Route path="/documentos-salidas"  element={<ProtectedRoute><DocumentosInventario key="documentos-salidas" tipoInicial="SALIDA"/></ProtectedRoute>}/>
         <Route path="/revision-inventario" element={<ProtectedRoute><DocumentosInventario key="revision-inventario" modoRevision/></ProtectedRoute>}/>
+        <Route path="/configuracion-pedidos" element={<ProtectedRoute><ConfiguracionPedidos /></ProtectedRoute>}/>
       </Routes>
     </BrowserRouter>
   );
