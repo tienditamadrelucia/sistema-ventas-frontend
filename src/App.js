@@ -162,7 +162,7 @@ function App() {
         <Route path="/revision-inventario" element={<ProtectedRoute><DocumentosInventario key="revision-inventario" modoRevision/></ProtectedRoute>}/>
         <Route path="/configuracion-pedidos" element={<ProtectedRoute><ConfiguracionPedidos /></ProtectedRoute>}/>
         <Route path="/registrar-pedido" element={<ProtectedRoute><RegistrarPedido /></ProtectedRoute>}/>
-        <Route path="/pedidos-monasterios" element={<ProtectedRoute><PedidosMonasterio /></ProtectedRoute>}
+        <Route path="/pedidos-monasterio" element={<ProtectedRoute><PedidosMonasterio /></ProtectedRoute>}
 />
       </Routes>
     </BrowserRouter>
