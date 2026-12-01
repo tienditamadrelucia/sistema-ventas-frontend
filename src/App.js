@@ -52,7 +52,7 @@ import RecibirEnvioLote from "./pages/RecibirEnvioLote";
 import Huevos from "./pages/Huevos";
 import DocumentosInventario from "./pages/DocumentosInventario";
 import ConfiguracionPedidos from "./pages/ConfiguracionPedidos";
-
+import RegistrarPedido from "./pages/RegistrarPedido";
 import ProtectedRoute from "./ProtectedRoute";   // ⭐ IMPORTANTE
 
 function App() { 
@@ -160,6 +160,8 @@ function App() {
         <Route path="/documentos-salidas"  element={<ProtectedRoute><DocumentosInventario key="documentos-salidas" tipoInicial="SALIDA"/></ProtectedRoute>}/>
         <Route path="/revision-inventario" element={<ProtectedRoute><DocumentosInventario key="revision-inventario" modoRevision/></ProtectedRoute>}/>
         <Route path="/configuracion-pedidos" element={<ProtectedRoute><ConfiguracionPedidos /></ProtectedRoute>}/>
+        <Route path="/registrar-pedido" element={<ProtectedRoute><RegistrarPedido /></ProtectedRoute>}
+/>
       </Routes>
     </BrowserRouter>
   );

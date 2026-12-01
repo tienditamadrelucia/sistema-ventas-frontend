@@ -526,29 +526,39 @@ function Menu() {
           )}
 
           {/* PEDIDOS */}
-            <button
-              style={botonPrincipal}
-              onClick={() => setOpenPedidos(!openPedidos)}
-            >
-              PEDIDOS
-            <span>{openPedidos ? "▲" : "▼"}</span>
-            </button>
-              {openPedidos && (
-            <>
-              {localStorage.getItem("rolUsuario") === "ADMINISTRADOR" && (
-            <button
-              style={botonSubmenu}
-              onClick={async () => {
-                await registrarAccion("Ingresó a Configuración de Productos para Pedidos");
-                navigate("/configuracion-pedidos");
-              }}
-            >
-              Configurar productos
-            </button>
-              )}
-            </>
-          )}
+<button
+  style={botonPrincipal}
+  onClick={() => setOpenPedidos(!openPedidos)}
+>
+  PEDIDOS
+  <span>{openPedidos ? "▲" : "▼"}</span>
+</button>
 
+{openPedidos && (
+  <>
+    <button
+      style={botonSubmenu}
+      onClick={async () => {
+        await registrarAccion("Ingresó al registro de pedidos");
+        navigate("/registrar-pedido");
+      }}
+    >
+      Registrar pedido
+    </button>
+
+    {localStorage.getItem("rolUsuario") === "ADMINISTRADOR" && (
+      <button
+        style={botonSubmenu}
+        onClick={async () => {
+          await registrarAccion("Ingresó a Configuración de Productos para Pedidos");
+          navigate("/configuracion-pedidos");
+        }}
+      >
+        Configurar productos
+      </button>
+    )}
+  </>
+)}
           {/* REPORTES */}
           <button
             style={botonPrincipal}

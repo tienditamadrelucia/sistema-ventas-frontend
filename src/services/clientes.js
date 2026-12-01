@@ -51,3 +51,18 @@ export async function eliminarCliente(id, usuarioActual) {
     const data = await res.json();    
   return data;
 }
+
+// BUSCAR CLIENTES PARA PEDIDOS
+export async function buscarClientesPedidos(buscar) {
+  const parametros = new URLSearchParams({ buscar });
+  const res = await fetch(`${API}/buscar-pedidos?${parametros}`, {
+    credentials: "include"
+  });
+  const datos = await res.json().catch(() => null);
+  if (!res.ok || datos?.ok !== true) {
+    throw new Error(
+      datos?.mensaje || datos?.error || "No se pudieron buscar los clientes."
+    );
+  }
+  return datos.clientes || [];
+}

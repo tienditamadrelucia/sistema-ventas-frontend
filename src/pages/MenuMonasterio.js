@@ -543,8 +543,19 @@ function MenuMonasterio() {
   PEDIDOS
   <span>{openPedidos ? "▲" : "▼"}</span>
 </button>
+
 {openPedidos && (
   <>
+    <button
+      style={botonSubmenu}
+      onClick={async () => {
+        await registrarAccion("Ingresó al registro de pedidos");
+        navigate("/registrar-pedido");
+      }}
+    >
+      Registrar pedido
+    </button>
+
     {localStorage.getItem("rolUsuario") === "ADMINISTRADOR" && (
       <button
         style={botonSubmenu}
