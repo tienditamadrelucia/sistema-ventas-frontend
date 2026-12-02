@@ -1,0 +1,1615 @@
+import React, { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
+import Encabezado from "../components/Encabezado";
+import {
+  listarPedidos,
+  consultarPedido,
+  enviarPedidoMonasterio,
+  recibirDespachoTiendita,
+  entregarPedidoCliente,
+  cancelarPedido
+} from "../services/pedidosAPI";
+import "./PedidosTiendita.css";
+
+const SEDE = "TIENDITA";
+
+const CATEGORIAS = [
+  "ORNAMENTOS",
+  "MANUALIDADES",
+  "GRANJA",
+  "COMIDAS"
+];
+
+const FINALIZADOS = ["ENTREGADO", "CANCELADO"];
+
+const ESTADOS = {
+  SIN_ENVIAR: "Borrador",
+  ENVIADO_MONASTERIO: "Enviado al Monasterio",
+  RECIBIDO_MONASTERIO: "Recibido en Monasterio",
+  EN_ELABORACION: "Pendiente de despacho",
+  LISTO: "Listo para despachar",
+  ENVIADO_PARCIALMENTE: "Despachado parcialmente",
+  ENVIADO_COMPLETAMENTE: "Despachado completamente",
+  RECIBIDO_PARCIALMENTE: "Recibido parcialmente en tienda",
+  RECIBIDO_COMPLETAMENTE: "Recibido en tienda",
+  ENTREGADO_PARCIALMENTE: "Entregado parcialmente",
+  ENTREGADO: "Entregado al cliente",
+  CANCELADO: "Cancelado"
+};
+
+function fechaTexto(fecha) {
+  if (!fecha) return "—";
+  return new Date(fecha).toLocaleString("es-VE", {
+    timeZone: "America/Caracas",
+    dateStyle: "short",
+    timeStyle: "short"
+  });
+}
+
+function numeroPedido(pedido) {
+  return pedido.numeroFormateado ||
+    `PED-${String(pedido.numero).padStart(6, "0")}`;
+}
+
+function cantidad(valor) {
+  return Number(Number(valor || 0).toFixed(6));
+}
+
+function diferencia(a, b) {
+  return Math.max(
+    0,
+    cantidad(Number(a || 0) - Number(b || 0))
+  );
+}
+
+function colorEntrega(pedido, ahora) {
+  if (FINALIZADOS.includes(pedido.estado)) return "gris";
+
+  const minutos =
+    (new Date(pedido.fechaEntrega).getTime() - ahora) / 60000;
+
+  if (minutos <= 0) return "rojo";
+  if (minutos < 180) return "naranja";
+  if (minutos <= 1440) return "amarillo";
+
+  return "verde";
+}
+
+function caracteristicas(a) {
+  const medidas = a.medidasAltar || {};
+
+  return [
+    a.color && `Color: ${a.color}`,
+    a.talla && `Talla: ${a.talla}`,
+    a.medidasEspeciales && `Medidas: ${a.medidasEspeciales}`,
+    medidas.largo != null && `Largo: ${medidas.largo} cm`,
+    medidas.ancho != null && `Ancho: ${medidas.ancho} cm`,
+    medidas.caida != null && `Caída: ${medidas.caida} cm`,
+    a.bordado && `Bordado: ${a.bordado}`,
+    a.tipoCarne && `Carne: ${a.tipoCarne}`,
+    a.presentacion && `Presentación: ${a.presentacion}`,
+    a.sabor && `Sabor: ${a.sabor}`
+  ].filter(Boolean).join("\n") || "—";
+}
+
+function Fotografias({ fotos = [] }) {
+  if (!fotos.length) return null;
+
+  return (
+    <div className="pt-fotografias">
+      {fotos.map((foto, i) => (
+        <div className="pt-fotografia" key={foto._id || i}>
+          {foto.url && (
+            <a href={foto.url} target="_blank" rel="noreferrer">
+              <img
+                src={foto.url}
+                alt={foto.nombreOriginal || "Fotografía"}
+              />
+            </a>
+          )}
+          <small>
+            {foto.descripcion || foto.nombreOriginal}
+          </small>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export default function PedidosTiendita() {
+  const navigate = useNavigate();
+
+  const [pedidos, setPedidos] = useState([]);
+  const [pedido, setPedido] = useState(null);
+  const [envios, setEnvios] = useState([]);
+
+  const [categoria, setCategoria] = useState("");
+  const [estado, setEstado] = useState("ACTIVOS");
+  const [buscar, setBuscar] = useState("");
+  const [pagina, setPagina] = useState(1);
+  const [totalPaginas, setTotalPaginas] = useState(1);
+
+  const [operacion, setOperacion] = useState("");
+  const [envioSeleccionado, setEnvioSeleccionado] = useState(null);
+  const [cantidades, setCantidades] = useState({});
+  const [notasArticulos, setNotasArticulos] = useState({});
+  const [observaciones, setObservaciones] = useState("");
+  const [recibidoPor, setRecibidoPor] = useState("");
+  const [motivo, setMotivo] = useState("");
+  const [fotografias, setFotografias] = useState([]);
+
+  const [procesando, setProcesando] = useState(false);
+  const [cargando, setCargando] = useState(false);
+  const [error, setError] = useState("");
+  const [mensaje, setMensaje] = useState("");
+  const [ahora, setAhora] = useState(Date.now());
+
+  useEffect(() => {
+    const reloj = setInterval(
+      () => setAhora(Date.now()),
+      60000
+    );
+    return () => clearInterval(reloj);
+  }, []);
+    // =====================================================
+  // CONSULTAR PEDIDOS
+  // =====================================================
+
+  async function cargarPedidos(numeroPagina = 1, limpiar = false) {
+    setCargando(true);
+    setError("");
+
+    try {
+      const filtros = {
+        sede: SEDE,
+        estado: limpiar ? "ACTIVOS" : estado,
+        pagina: numeroPagina,
+        limite: 50
+      };
+
+      if (!limpiar && categoria) {
+        filtros.categoria = categoria;
+      }
+
+      if (!limpiar && buscar.trim()) {
+        filtros.buscar = buscar.trim();
+      }
+
+      const datos = await listarPedidos(filtros);
+
+      setPedidos(datos.pedidos || []);
+      setPagina(datos.pagina || numeroPagina);
+      setTotalPaginas(datos.totalPaginas || 1);
+
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setCargando(false);
+    }
+  }
+
+  useEffect(() => {
+    cargarPedidos(1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [categoria, estado]);
+
+  function limpiarFiltros() {
+    setBuscar("");
+    setCategoria("");
+    setEstado("ACTIVOS");
+
+    if (!categoria && estado === "ACTIVOS") {
+      cargarPedidos(1, true);
+    }
+  }
+
+  // =====================================================
+  // LIMPIAR OPERACIONES
+  // =====================================================
+
+  function limpiarOperacion() {
+    setOperacion("");
+    setEnvioSeleccionado(null);
+    setCantidades({});
+    setNotasArticulos({});
+    setObservaciones("");
+    setRecibidoPor("");
+    setMotivo("");
+    setFotografias([]);
+  }
+
+  // =====================================================
+  // CONSULTAR DETALLE
+  // =====================================================
+
+  async function cargarDetalle(id) {
+    const datos = await consultarPedido(id, SEDE);
+    setPedido(datos.pedido);
+    setEnvios(datos.envios || []);
+  }
+
+  async function abrirPedido(id) {
+    if (
+      operacion &&
+      !window.confirm("¿Descartar la operación sin guardar?")
+    ) return;
+
+    setProcesando(true);
+    setError("");
+    setMensaje("");
+    limpiarOperacion();
+
+    try {
+      await cargarDetalle(id);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setProcesando(false);
+    }
+  }
+
+  function cerrarPedido() {
+    if (
+      operacion &&
+      !window.confirm("¿Descartar la operación sin guardar?")
+    ) return;
+
+    limpiarOperacion();
+    setPedido(null);
+    setEnvios([]);
+    setError("");
+    setMensaje("");
+  }
+
+  // =====================================================
+  // EJECUTAR OPERACIONES
+  // =====================================================
+
+  async function ejecutar(accion, confirmacion, exito) {
+    if (procesando || !pedido) return;
+
+    if (
+      confirmacion &&
+      !window.confirm(confirmacion)
+    ) return;
+
+    const id = pedido._id;
+
+    setProcesando(true);
+    setError("");
+    setMensaje("");
+
+    let guardado = false;
+
+    try {
+      await accion();
+
+      guardado = true;
+
+      limpiarOperacion();
+      setMensaje(exito);
+
+      await cargarDetalle(id);
+      await cargarPedidos(pagina);
+
+    } catch (e) {
+      if (guardado) {
+        setError(
+          "La operación fue guardada, pero no se pudo actualizar la pantalla. Vuelva a consultar el pedido."
+        );
+
+        setPedido(null);
+      } else {
+        setError(e.message);
+      }
+    } finally {
+      setProcesando(false);
+    }
+  }
+
+  // =====================================================
+  // ENVIAR PEDIDO AL MONASTERIO
+  // =====================================================
+
+  function enviarMonasterio() {
+    ejecutar(
+      () => enviarPedidoMonasterio(
+        pedido._id,
+        pedido.revision
+      ),
+      `¿Enviar el pedido ${numeroPedido(pedido)} al Monasterio?`,
+      "Pedido enviado correctamente al Monasterio."
+    );
+  }
+
+  // =====================================================
+  // ABRIR RECEPCIÓN DE DESPACHO
+  // =====================================================
+
+  function abrirRecepcion(envio) {
+    if (procesando || envio.estado !== "ENVIADO") return;
+
+    limpiarOperacion();
+    setError("");
+    setMensaje("");
+
+    setEnvioSeleccionado(envio);
+    setOperacion("RECIBIR");
+
+    setCantidades(Object.fromEntries(
+      envio.articulos.map(a => [
+        a.articuloPedidoId,
+        a.cantidadEnviada
+      ])
+    ));
+  }
+
+  // =====================================================
+  // ABRIR ENTREGA AL CLIENTE
+  // =====================================================
+
+  function abrirEntrega() {
+    limpiarOperacion();
+    setError("");
+    setMensaje("");
+
+    setOperacion("ENTREGAR");
+
+    setCantidades(Object.fromEntries(
+      pedido.articulos.map(a => [
+        a._id,
+        diferencia(
+          a.cantidadRecibida,
+          a.cantidadEntregada
+        )
+      ])
+    ));
+
+    setRecibidoPor(pedido.cliente || "");
+  }
+
+  // =====================================================
+  // ABRIR CANCELACIÓN
+  // =====================================================
+
+  function abrirCancelacion() {
+    limpiarOperacion();
+    setError("");
+    setMensaje("");
+    setOperacion("CANCELAR");
+  }
+
+  // =====================================================
+  // MODIFICAR CANTIDADES Y OBSERVACIONES
+  // =====================================================
+
+  function cambiarCantidad(id, valor) {
+    setCantidades(anterior => ({
+      ...anterior,
+      [id]: valor
+    }));
+  }
+
+  function cambiarNota(id, valor) {
+    setNotasArticulos(anterior => ({
+      ...anterior,
+      [id]: valor
+    }));
+  }
+
+  // =====================================================
+  // FOTOGRAFÍAS DE RECEPCIÓN
+  // =====================================================
+
+  function seleccionarFotografias(e) {
+    const archivos = Array.from(e.target.files || []);
+
+    e.target.value = "";
+
+    if (fotografias.length + archivos.length > 6) {
+      setError(
+        "Puede adjuntar hasta 6 fotografías por recepción."
+      );
+      return;
+    }
+
+    if (archivos.some(a =>
+      !["image/jpeg", "image/png", "image/webp"].includes(a.type) ||
+      a.size > 8 * 1024 * 1024
+    )) {
+      setError(
+        "Seleccione fotografías JPG, PNG o WEBP de máximo 8 MB."
+      );
+      return;
+    }
+
+    setError("");
+
+    setFotografias(anterior => [
+      ...anterior,
+      ...archivos
+    ]);
+  }
+
+  function quitarFotografia(indice) {
+    setFotografias(anterior =>
+      anterior.filter((_, i) => i !== indice)
+    );
+  }
+    // =====================================================
+  // CONFIRMAR RECEPCIÓN DEL DESPACHO
+  // =====================================================
+
+  function guardarRecepcion() {
+    setError("");
+
+    try {
+      if (!envioSeleccionado) {
+        throw new Error("Seleccione un despacho.");
+      }
+
+      const articulos = envioSeleccionado.articulos.map(a => {
+        const id = a.articuloPedidoId;
+        const valor = cantidades[id];
+
+        if (valor === "" || valor == null) {
+          throw new Error(
+            `Indique la cantidad recibida de ${a.descripcion}.`
+          );
+        }
+
+        const n = Number(valor);
+        const maximo = a.cantidadEnviada;
+        const nota = (notasArticulos[id] || "").trim();
+
+        if (
+          !Number.isFinite(n) ||
+          n < 0 ||
+          n > maximo ||
+          cantidad(n) !== n
+        ) {
+          throw new Error(
+            `Cantidad recibida inválida para ${a.descripcion}.`
+          );
+        }
+
+        if (n < maximo && !nota) {
+          throw new Error(
+            `Indique el motivo del faltante de ${a.descripcion}.`
+          );
+        }
+
+        return {
+          articuloPedidoId: id,
+          cantidadRecibida: n,
+          observaciones: nota
+        };
+      });
+
+      const tieneFaltantes = articulos.some((a, i) =>
+        a.cantidadRecibida <
+        envioSeleccionado.articulos[i].cantidadEnviada
+      );
+
+      const datos = {
+        version: envioSeleccionado.__v,
+        articulos,
+        observaciones: observaciones.trim()
+      };
+
+      ejecutar(
+        () => recibirDespachoTiendita(
+          pedido._id,
+          envioSeleccionado._id,
+          datos,
+          fotografias
+        ),
+        tieneFaltantes
+          ? "El despacho presenta faltantes. ¿Confirmar la recepción con novedades?"
+          : "¿Confirmar la recepción completa del despacho?",
+        tieneFaltantes
+          ? "Recepción registrada con novedades."
+          : "Despacho recibido correctamente."
+      );
+
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+
+  // =====================================================
+  // CONFIRMAR ENTREGA AL CLIENTE
+  // =====================================================
+
+  function guardarEntrega() {
+    setError("");
+
+    try {
+      if (!recibidoPor.trim()) {
+        throw new Error(
+          "Indique el nombre de la persona que recibe el pedido."
+        );
+      }
+
+      const articulos = [];
+
+      for (const a of pedido.articulos) {
+        const valor = cantidades[a._id];
+
+        if (valor === "" || valor == null) continue;
+
+        const n = Number(valor);
+
+        const maximo = diferencia(
+          a.cantidadRecibida,
+          a.cantidadEntregada
+        );
+
+        if (
+          !Number.isFinite(n) ||
+          n < 0 ||
+          n > maximo ||
+          cantidad(n) !== n
+        ) {
+          throw new Error(
+            `Cantidad inválida para ${a.descripcion}. Máximo disponible: ${maximo}.`
+          );
+        }
+
+        if (n === 0) continue;
+
+        articulos.push({
+          articuloId: a._id,
+          cantidad: n
+        });
+      }
+
+      if (!articulos.length) {
+        throw new Error(
+          "Ingrese las cantidades que desea entregar."
+        );
+      }
+
+      const datos = {
+        version: pedido.__v,
+        recibidoPor: recibidoPor.trim(),
+        observaciones: observaciones.trim(),
+        articulos
+      };
+
+      ejecutar(
+        () => entregarPedidoCliente(
+          pedido._id,
+          datos
+        ),
+        `¿Confirmar la entrega del pedido a ${recibidoPor.trim()}?`,
+        "Entrega al cliente registrada correctamente."
+      );
+
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+
+  // =====================================================
+  // CONFIRMAR CANCELACIÓN DEL PEDIDO
+  // =====================================================
+
+  function guardarCancelacion() {
+    setError("");
+
+    if (!motivo.trim()) {
+      setError("Indique el motivo de la cancelación.");
+      return;
+    }
+
+    ejecutar(
+      () => cancelarPedido(
+        pedido._id,
+        {
+          version: pedido.__v,
+          motivo: motivo.trim()
+        }
+      ),
+      `¿Está segura de cancelar el pedido ${numeroPedido(pedido)}?`,
+      "Pedido cancelado correctamente."
+    );
+  }
+
+  // =====================================================
+  // GUARDAR SEGÚN LA OPERACIÓN SELECCIONADA
+  // =====================================================
+
+  function guardarOperacion() {
+    if (procesando) return;
+
+    switch (operacion) {
+      case "RECIBIR":
+        guardarRecepcion();
+        break;
+
+      case "ENTREGAR":
+        guardarEntrega();
+        break;
+
+      case "CANCELAR":
+        guardarCancelacion();
+        break;
+
+      default:
+        setError("Operación no reconocida.");
+    }
+  }
+
+  // =====================================================
+  // DISPONIBILIDAD DE OPERACIONES
+  // =====================================================
+
+  const activo =
+    pedido &&
+    !FINALIZADOS.includes(pedido.estado);
+
+  const esBorrador =
+    activo &&
+    pedido.estado === "SIN_ENVIAR";
+
+  const puedeEntregar =
+    activo &&
+    pedido.articulos.some(a =>
+      diferencia(
+        a.cantidadRecibida,
+        a.cantidadEntregada
+      ) > 0
+    );
+
+  const puedeCancelar =
+    activo &&
+    !pedido.fechaInicioElaboracion &&
+    !envios.length &&
+    pedido.articulos.every(a =>
+      Number(a.cantidadPreparada || 0) === 0 &&
+      Number(a.cantidadEnviada || 0) === 0 &&
+      Number(a.cantidadRecibida || 0) === 0 &&
+      Number(a.cantidadEntregada || 0) === 0
+    );
+
+  const despachosPendientes = envios.filter(
+    envio => envio.estado === "ENVIADO"
+  );
+    return (
+    <div className="pt-pagina">
+      <Encabezado />
+
+      <h2 className="pt-centrado">
+        GESTIÓN DE PEDIDOS — TIENDITA
+      </h2>
+
+      <div className="pt-acciones">
+        <button
+          className="pt-volver"
+          disabled={procesando}
+          onClick={() => {
+            if (
+              operacion &&
+              !window.confirm("¿Salir sin guardar la operación?")
+            ) return;
+
+            navigate("/menu");
+          }}
+        >
+          VOLVER AL MENÚ
+        </button>
+
+        <button
+          className="pt-boton"
+          disabled={procesando || cargando}
+          onClick={() =>
+            pedido
+              ? abrirPedido(pedido._id)
+              : cargarPedidos(pagina)
+          }
+        >
+          ACTUALIZAR
+        </button>
+      </div>
+
+      {error && <p className="pt-error">{error}</p>}
+      {mensaje && <p className="pt-exito">{mensaje}</p>}
+
+      {!pedido ? (
+        <>
+          <fieldset className="pt-seccion">
+            <legend>Consultar pedidos</legend>
+
+            <div className="pt-grid-tres">
+              <label className="pt-campo">
+                Categoría
+
+                <select
+                  value={categoria}
+                  disabled={cargando}
+                  onChange={e => setCategoria(e.target.value)}
+                >
+                  <option value="">TODAS</option>
+
+                  {CATEGORIAS.map(c => (
+                    <option key={c} value={c}>{c}</option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="pt-campo">
+                Estado
+
+                <select
+                  value={estado}
+                  disabled={cargando}
+                  onChange={e => setEstado(e.target.value)}
+                >
+                  <option value="ACTIVOS">ACTIVOS</option>
+                  <option value="TODOS">TODOS</option>
+                  <option value="FINALIZADOS">FINALIZADOS</option>
+
+                  {Object.entries(ESTADOS).map(([valor, texto]) => (
+                    <option key={valor} value={valor}>
+                      {texto}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="pt-campo">
+                Número o cliente
+
+                <input
+                  value={buscar}
+                  onChange={e => setBuscar(e.target.value)}
+                  onKeyDown={e => {
+                    if (e.key === "Enter") cargarPedidos(1);
+                  }}
+                />
+              </label>
+            </div>
+
+            <div className="pt-acciones">
+              <button
+                className="pt-boton"
+                disabled={cargando}
+                onClick={() => cargarPedidos(1)}
+              >
+                BUSCAR
+              </button>
+
+              <button
+                className="pt-boton"
+                disabled={cargando}
+                onClick={limpiarFiltros}
+              >
+                LIMPIAR FILTROS
+              </button>
+            </div>
+          </fieldset>
+
+          <div className="pt-leyenda">
+            <span>
+              <i className="pt-semaforo verde" />
+              Más de 24 horas
+            </span>
+
+            <span>
+              <i className="pt-semaforo amarillo" />
+              De 3 a 24 horas
+            </span>
+
+            <span>
+              <i className="pt-semaforo naranja" />
+              Menos de 3 horas
+            </span>
+
+            <span>
+              <i className="pt-semaforo rojo" />
+              Vencido
+            </span>
+
+            <span>
+              <i className="pt-semaforo gris" />
+              Finalizado
+            </span>
+          </div>
+
+          <div className="pt-tabla-contenedor">
+            <table className="pt-tabla">
+              <thead>
+                <tr>
+                  <th>Urgencia</th>
+                  <th>Pedido</th>
+                  <th>Cliente</th>
+                  <th>Categorías</th>
+                  <th>Fecha y hora de entrega</th>
+                  <th>Estado</th>
+                  <th>Acción</th>
+                </tr>
+              </thead>
+
+              <tbody>
+                {pedidos.map(p => (
+                  <tr key={p._id}>
+                    <td>
+                      <i className={`pt-semaforo ${colorEntrega(p, ahora)}`} />
+                    </td>
+
+                    <td>{numeroPedido(p)}</td>
+
+                    <td className="pt-izquierda">
+                      {p.cliente}
+                    </td>
+
+                    <td>
+                      {[...new Set(
+                        (p.articulos || []).map(a => a.categoria)
+                      )].join(", ")}
+                    </td>
+
+                    <td>{fechaTexto(p.fechaEntrega)}</td>
+
+                    <td>{ESTADOS[p.estado] || p.estado}</td>
+
+                    <td>
+                      <button
+                        className="pt-boton"
+                        disabled={procesando || cargando}
+                        onClick={() => abrirPedido(p._id)}
+                      >
+                        VER PEDIDO
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+
+                {!pedidos.length && (
+                  <tr>
+                    <td colSpan="7">
+                      {cargando
+                        ? "Cargando pedidos..."
+                        : "No se encontraron pedidos."}
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="pt-acciones">
+            <button
+              className="pt-boton"
+              disabled={pagina <= 1 || cargando}
+              onClick={() => cargarPedidos(pagina - 1)}
+            >
+              ANTERIOR
+            </button>
+
+            <span>
+              Página {pagina} de {Math.max(1, totalPaginas)}
+            </span>
+
+            <button
+              className="pt-boton"
+              disabled={pagina >= totalPaginas || cargando}
+              onClick={() => cargarPedidos(pagina + 1)}
+            >
+              SIGUIENTE
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="pt-acciones">
+            <button
+              className="pt-volver"
+              disabled={procesando}
+              onClick={cerrarPedido}
+            >
+              VOLVER A PEDIDOS
+            </button>
+          </div>
+
+          <fieldset className="pt-seccion">
+            <legend>{numeroPedido(pedido)}</legend>
+
+            <div className="pt-grid-dos">
+              <div>
+                <strong>Cliente:</strong> {pedido.cliente}
+              </div>
+
+              <div>
+                <strong>Teléfono:</strong> {pedido.telefono || "—"}
+              </div>
+
+              <div>
+                <strong>Fecha del pedido:</strong>{" "}
+                {fechaTexto(pedido.fechaPedido)}
+              </div>
+
+              <div>
+                <strong>Fecha y hora de entrega:</strong>{" "}
+                {fechaTexto(pedido.fechaEntrega)}
+                {" "}
+                <i className={`pt-semaforo ${colorEntrega(pedido, ahora)}`} />
+              </div>
+
+              <div>
+                <strong>Estado:</strong>{" "}
+                {ESTADOS[pedido.estado] || pedido.estado}
+              </div>
+
+              <div>
+                <strong>Registrado por:</strong>{" "}
+                {pedido.responsableRegistro?.nombre || "—"}
+              </div>
+
+              <div>
+                <strong>Enviado al Monasterio:</strong>{" "}
+                {fechaTexto(pedido.fechaEnvioMonasterio)}
+              </div>
+
+              <div>
+                <strong>Recibido en Monasterio:</strong>{" "}
+                {fechaTexto(pedido.fechaRecepcionMonasterio)}
+              </div>
+
+              <div>
+                <strong>Último despacho:</strong>{" "}
+                {fechaTexto(pedido.fechaUltimoEnvioTiendita)}
+              </div>
+
+              <div>
+                <strong>Última recepción:</strong>{" "}
+                {fechaTexto(pedido.fechaUltimaRecepcionTiendita)}
+              </div>
+
+              <div>
+                <strong>Entrega completa:</strong>{" "}
+                {fechaTexto(pedido.fechaEntregaCompleta)}
+              </div>
+            </div>
+
+            {pedido.observaciones && (
+              <p>
+                <strong>Observaciones:</strong>{" "}
+                {pedido.observaciones}
+              </p>
+            )}
+
+            {pedido.estado === "CANCELADO" && (
+              <p className="pt-error">
+                <strong>Motivo de cancelación:</strong>{" "}
+                {pedido.motivoCancelacion}
+              </p>
+            )}
+
+            {pedido.modificacionPendiente && (
+              <p className="pt-error">
+                El pedido tiene modificaciones pendientes
+                de confirmación por el Monasterio.
+              </p>
+            )}
+
+            <Fotografias fotos={pedido.fotografias} />
+          </fieldset>
+
+          <fieldset className="pt-seccion pt-seccion-amplia">
+            <legend>Artículos del pedido</legend>
+
+            <div className="pt-tabla-contenedor">
+              <table className="pt-tabla">
+                <thead>
+                  <tr>
+                    <th>Código</th>
+                    <th>Descripción</th>
+                    <th>Categoría</th>
+                    <th>Características</th>
+                    <th>Observaciones</th>
+                    <th>Solicitado</th>
+                    <th>Despachado</th>
+                    <th>Recibido</th>
+                    <th>Entregado</th>
+                    <th>Disponible para entregar</th>
+                    <th>Pendiente al cliente</th>
+                    <th>Fotos</th>
+                  </tr>
+                </thead>
+
+                <tbody>
+                  {pedido.articulos.map(a => (
+                    <tr key={a._id}>
+                      <td>{a.codigo}</td>
+
+                      <td className="pt-izquierda">
+                        {a.descripcion}
+                        <br />
+                        {a.medida}
+                      </td>
+
+                      <td>{a.categoria}</td>
+
+                      <td className="pt-izquierda">
+                        {caracteristicas(a)}
+                      </td>
+
+                      <td className="pt-izquierda">
+                        {a.observaciones || "—"}
+                      </td>
+
+                      <td>{a.cantidad}</td>
+                      <td>{a.cantidadEnviada}</td>
+                      <td>{a.cantidadRecibida}</td>
+                      <td>{a.cantidadEntregada}</td>
+
+                      <td>
+                        {diferencia(
+                          a.cantidadRecibida,
+                          a.cantidadEntregada
+                        )}
+                      </td>
+
+                      <td>
+                        {diferencia(
+                          a.cantidad,
+                          a.cantidadEntregada
+                        )}
+                      </td>
+
+                      <td>
+                        <Fotografias fotos={a.fotografias} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </fieldset>
+
+          {!operacion && (
+            <div className="pt-acciones">
+              {esBorrador && (
+                <button
+                  className="pt-boton"
+                  disabled={procesando}
+                  onClick={enviarMonasterio}
+                >
+                  ENVIAR AL MONASTERIO
+                </button>
+              )}
+
+              {puedeEntregar && (
+                <button
+                  className="pt-boton"
+                  disabled={procesando}
+                  onClick={abrirEntrega}
+                >
+                  ENTREGAR PEDIDO AL CLIENTE
+                </button>
+              )}
+
+              {puedeCancelar && (
+                <button
+                  className="pt-volver"
+                  disabled={procesando}
+                  onClick={abrirCancelacion}
+                >
+                  CANCELAR PEDIDO
+                </button>
+              )}
+            </div>
+          )}
+
+          {activo && despachosPendientes.length > 0 && (
+            <p className="pt-aviso">
+              Tiene {despachosPendientes.length} despacho(s)
+              pendiente(s) de recepción.
+            </p>
+          )}
+                    {/* RECEPCIÓN DE DESPACHOS */}
+
+          {operacion === "RECIBIR" && envioSeleccionado && (
+            <fieldset
+              className="pt-seccion pt-seccion-amplia"
+              disabled={procesando}
+            >
+              <legend>
+                Recepción del despacho N.º {envioSeleccionado.numeroEnvio}
+              </legend>
+
+              <p>
+                Verifique físicamente las cantidades recibidas.
+                Si existe algún faltante, indique el motivo.
+              </p>
+
+              <div className="pt-tabla-contenedor">
+                <table className="pt-tabla">
+                  <thead>
+                    <tr>
+                      <th>Artículo</th>
+                      <th>Enviado</th>
+                      <th>Cantidad recibida</th>
+                      <th>Faltante</th>
+                      <th>Observaciones</th>
+                    </tr>
+                  </thead>
+
+                  <tbody>
+                    {envioSeleccionado.articulos.map(a => {
+                      const id = a.articuloPedidoId;
+
+                      return (
+                        <tr key={id}>
+                          <td className="pt-izquierda">
+                            {a.descripcion}
+                          </td>
+
+                          <td>{a.cantidadEnviada}</td>
+
+                          <td>
+                            <input
+                              className="pt-cantidad"
+                              type="number"
+                              min="0"
+                              max={a.cantidadEnviada}
+                              step="0.000001"
+                              value={cantidades[id] ?? ""}
+                              onChange={e =>
+                                cambiarCantidad(id, e.target.value)
+                              }
+                            />
+                          </td>
+
+                          <td>
+                            {diferencia(
+                              a.cantidadEnviada,
+                              cantidades[id]
+                            )}
+                          </td>
+
+                          <td>
+                            <input
+                              value={notasArticulos[id] || ""}
+                              placeholder="Observaciones"
+                              onChange={e =>
+                                cambiarNota(id, e.target.value)
+                              }
+                            />
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              <label className="pt-campo">
+                Observaciones generales de recepción
+
+                <textarea
+                  rows="3"
+                  value={observaciones}
+                  onChange={e =>
+                    setObservaciones(e.target.value)
+                  }
+                />
+              </label>
+
+              <fieldset className="pt-subseccion">
+                <legend>
+                  Fotografías de recepción (opcionales)
+                </legend>
+
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  multiple
+                  onChange={seleccionarFotografias}
+                />
+
+                <p>
+                  Fotografías seleccionadas: {fotografias.length} de 6
+                </p>
+
+                {fotografias.map((foto, i) => (
+                  <div className="pt-archivo" key={i}>
+                    <span>{foto.name}</span>
+
+                    <button
+                      className="pt-volver"
+                      onClick={() => quitarFotografia(i)}
+                    >
+                      QUITAR
+                    </button>
+                  </div>
+                ))}
+              </fieldset>
+
+              <div className="pt-acciones">
+                <button
+                  className="pt-boton"
+                  onClick={guardarOperacion}
+                >
+                  {procesando
+                    ? "GUARDANDO..."
+                    : "CONFIRMAR RECEPCIÓN"}
+                </button>
+
+                <button
+                  className="pt-volver"
+                  onClick={limpiarOperacion}
+                >
+                  CANCELAR
+                </button>
+              </div>
+            </fieldset>
+          )}
+
+          {/* ENTREGA AL CLIENTE */}
+
+          {operacion === "ENTREGAR" && (
+            <fieldset
+              className="pt-seccion pt-seccion-amplia"
+              disabled={procesando}
+            >
+              <legend>Entrega del pedido al cliente</legend>
+
+              <label className="pt-campo">
+                Nombre de la persona que recibe
+
+                <input
+                  value={recibidoPor}
+                  onChange={e =>
+                    setRecibidoPor(e.target.value)
+                  }
+                />
+              </label>
+
+              <div className="pt-tabla-contenedor">
+                <table className="pt-tabla">
+                  <thead>
+                    <tr>
+                      <th>Artículo</th>
+                      <th>Solicitado</th>
+                      <th>Recibido</th>
+                      <th>Entregado anteriormente</th>
+                      <th>Disponible</th>
+                      <th>Cantidad a entregar</th>
+                    </tr>
+                  </thead>
+
+                  <tbody>
+                    {pedido.articulos.map(a => {
+                      const maximo = diferencia(
+                        a.cantidadRecibida,
+                        a.cantidadEntregada
+                      );
+
+                      if (!maximo) return null;
+
+                      return (
+                        <tr key={a._id}>
+                          <td className="pt-izquierda">
+                            {a.descripcion}
+                          </td>
+
+                          <td>{a.cantidad}</td>
+                          <td>{a.cantidadRecibida}</td>
+                          <td>{a.cantidadEntregada}</td>
+                          <td>{maximo}</td>
+
+                          <td>
+                            <input
+                              className="pt-cantidad"
+                              type="number"
+                              min="0"
+                              max={maximo}
+                              step="0.000001"
+                              value={cantidades[a._id] ?? ""}
+                              onChange={e =>
+                                cambiarCantidad(
+                                  a._id,
+                                  e.target.value
+                                )
+                              }
+                            />
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              <label className="pt-campo">
+                Observaciones de la entrega
+
+                <textarea
+                  rows="3"
+                  value={observaciones}
+                  onChange={e =>
+                    setObservaciones(e.target.value)
+                  }
+                />
+              </label>
+
+              <div className="pt-acciones">
+                <button
+                  className="pt-boton"
+                  onClick={guardarOperacion}
+                >
+                  {procesando
+                    ? "GUARDANDO..."
+                    : "CONFIRMAR ENTREGA AL CLIENTE"}
+                </button>
+
+                <button
+                  className="pt-volver"
+                  onClick={limpiarOperacion}
+                >
+                  CANCELAR
+                </button>
+              </div>
+            </fieldset>
+          )}
+
+          {/* CANCELACIÓN DEL PEDIDO */}
+
+          {operacion === "CANCELAR" && (
+            <fieldset
+              className="pt-seccion"
+              disabled={procesando}
+            >
+              <legend>Cancelación del pedido</legend>
+
+              <p className="pt-error">
+                El pedido quedará cancelado y se conservará
+                su historial.
+              </p>
+
+              <label className="pt-campo">
+                Motivo de la cancelación (obligatorio)
+
+                <textarea
+                  rows="4"
+                  value={motivo}
+                  onChange={e =>
+                    setMotivo(e.target.value)
+                  }
+                />
+              </label>
+
+              <div className="pt-acciones">
+                <button
+                  className="pt-volver"
+                  onClick={guardarOperacion}
+                >
+                  CONFIRMAR CANCELACIÓN
+                </button>
+
+                <button
+                  className="pt-boton"
+                  onClick={limpiarOperacion}
+                >
+                  NO CANCELAR
+                </button>
+              </div>
+            </fieldset>
+          )}
+
+          {/* HISTORIAL DE DESPACHOS */}
+
+          <fieldset className="pt-seccion pt-seccion-amplia">
+            <legend>Historial de despachos</legend>
+
+            {!envios.length && (
+              <p>No se han registrado despachos.</p>
+            )}
+
+            {envios.map(envio => {
+              const conciliado = (pedido.historial || []).some(h =>
+                h.accion === "CONCILIACION_DESPACHO" &&
+                String(h.cambios?.envioId) === String(envio._id)
+              );
+
+              return (
+                <fieldset
+                  className="pt-subseccion"
+                  key={envio._id}
+                >
+                  <legend>
+                    Despacho N.º {envio.numeroEnvio}
+                    {" — "}
+                    {envio.tipoEnvio}
+                  </legend>
+
+                  <div className="pt-grid-dos">
+                    <div>
+                      <strong>Fecha de envío:</strong>{" "}
+                      {fechaTexto(envio.fechaEnvio)}
+                    </div>
+
+                    <div>
+                      <strong>Enviado por:</strong>{" "}
+                      {envio.responsableEnvio?.nombre || "—"}
+                    </div>
+
+                    <div>
+                      <strong>Estado:</strong>{" "}
+                      {envio.estado.replaceAll("_", " ")}
+                    </div>
+
+                    <div>
+                      <strong>Fecha de recepción:</strong>{" "}
+                      {fechaTexto(envio.fechaRecepcion)}
+                    </div>
+
+                    <div>
+                      <strong>Recibido por:</strong>{" "}
+                      {envio.responsableRecepcion?.nombre || "—"}
+                    </div>
+                  </div>
+
+                  <div className="pt-tabla-contenedor">
+                    <table className="pt-tabla">
+                      <thead>
+                        <tr>
+                          <th>Artículo</th>
+                          <th>Enviado</th>
+                          <th>Recibido</th>
+                          <th>Faltante</th>
+                          <th>Observaciones de envío</th>
+                          <th>Observaciones de recepción</th>
+                        </tr>
+                      </thead>
+
+                      <tbody>
+                        {envio.articulos.map((a, i) => (
+                          <tr key={a._id || i}>
+                            <td className="pt-izquierda">
+                              {a.descripcion}
+                            </td>
+
+                            <td>{a.cantidadEnviada}</td>
+
+                            <td>
+                              {envio.fechaRecepcion
+                                ? a.cantidadRecibida
+                                : "Pendiente"}
+                            </td>
+
+                            <td>
+                              {envio.fechaRecepcion
+                                ? diferencia(
+                                    a.cantidadEnviada,
+                                    a.cantidadRecibida
+                                  )
+                                : "—"}
+                            </td>
+
+                            <td>
+                              {a.observacionesEnvio || "—"}
+                            </td>
+
+                            <td>
+                              {a.observacionesRecepcion || "—"}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <p>
+                    <strong>Observaciones del despacho:</strong>{" "}
+                    {envio.observacionesEnvio || "—"}
+                  </p>
+
+                  <Fotografias fotos={envio.fotografiasEnvio} />
+
+                  {envio.fechaRecepcion && (
+                    <>
+                      <p>
+                        <strong>Observaciones de recepción:</strong>{" "}
+                        {envio.observacionesRecepcion || "—"}
+                      </p>
+
+                      <Fotografias
+                        fotos={envio.fotografiasRecepcion}
+                      />
+                    </>
+                  )}
+
+                  {envio.estado === "RECIBIDO_CON_NOVEDADES" && (
+                    <p className={
+                      conciliado ? "pt-exito" : "pt-error"
+                    }>
+                      {conciliado
+                        ? "Faltante conciliado por el Monasterio."
+                        : "Recepción con faltantes pendientes de conciliación por el Monasterio."}
+                    </p>
+                  )}
+
+                  {activo &&
+                    !operacion &&
+                    envio.estado === "ENVIADO" && (
+                      <div className="pt-acciones">
+                        <button
+                          className="pt-boton"
+                          disabled={procesando}
+                          onClick={() => abrirRecepcion(envio)}
+                        >
+                          RECIBIR DESPACHO
+                        </button>
+                      </div>
+                    )}
+                </fieldset>
+              );
+            })}
+          </fieldset>
+
+          {/* HISTORIAL GENERAL DEL PEDIDO */}
+
+          <fieldset className="pt-seccion pt-seccion-amplia">
+            <legend>Historial del pedido</legend>
+
+            <div className="pt-tabla-contenedor">
+              <table className="pt-tabla">
+                <thead>
+                  <tr>
+                    <th>Fecha y hora</th>
+                    <th>Operación</th>
+                    <th>Sede</th>
+                    <th>Responsable</th>
+                    <th>Observaciones</th>
+                  </tr>
+                </thead>
+
+                <tbody>
+                  {[...(pedido.historial || [])]
+                    .reverse()
+                    .map((h, i) => (
+                      <tr key={h._id || i}>
+                        <td>{fechaTexto(h.fecha)}</td>
+
+                        <td>
+                          {(h.accion || "").replaceAll("_", " ")}
+                        </td>
+
+                        <td>{h.sede}</td>
+
+                        <td>
+                          {h.responsable?.nombre || "—"}
+                        </td>
+
+                        <td className="pt-izquierda">
+                          {h.observaciones || "—"}
+                        </td>
+                      </tr>
+                    ))}
+
+                  {!pedido.historial?.length && (
+                    <tr>
+                      <td colSpan="5">
+                        No hay operaciones registradas.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </fieldset>
+        </>
+      )}
+
+      {procesando && (
+        <p className="pt-centrado">
+          Procesando operación...
+        </p>
+      )}
+    </div>
+  );
+}

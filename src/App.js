@@ -55,6 +55,7 @@ import ConfiguracionPedidos from "./pages/ConfiguracionPedidos";
 import RegistrarPedido from "./pages/RegistrarPedido";
 import ProtectedRoute from "./ProtectedRoute";   // ⭐ IMPORTANTE
 import PedidosMonasterio from "./pages/PedidosMonasterio";
+import PedidosTiendita from "./pages/PedidosTiendita";
 
 function App() { 
 
@@ -161,8 +162,9 @@ function App() {
         <Route path="/documentos-salidas"  element={<ProtectedRoute><DocumentosInventario key="documentos-salidas" tipoInicial="SALIDA"/></ProtectedRoute>}/>
         <Route path="/revision-inventario" element={<ProtectedRoute><DocumentosInventario key="revision-inventario" modoRevision/></ProtectedRoute>}/>
         <Route path="/configuracion-pedidos" element={<ProtectedRoute><ConfiguracionPedidos /></ProtectedRoute>}/>
-        <Route path="/registrar-pedido" element={<ProtectedRoute><RegistrarPedido /></ProtectedRoute>}/>
-        <Route path="/pedidos-monasterio" element={<ProtectedRoute><PedidosMonasterio /></ProtectedRoute>}
+        <Route path="/registrar-pedido" element={<ProtectedRoute><RegistrarPedido /></ProtectedRoute>}/>        
+        <Route path="/pedidos-monasterio" element={<ProtectedRoute><PedidosMonasterio /></ProtectedRoute>}/>
+        <Route path="/pedidos-tiendita" element={<PedidosTiendita />} 
 />
       </Routes>
     </BrowserRouter>
