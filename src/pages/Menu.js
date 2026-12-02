@@ -546,6 +546,16 @@ function Menu() {
       Registrar pedido
     </button>
 
+    <button
+      style={botonSubmenu}
+      onClick={async () => {
+        await registrarAccion("Ingresó a Gestión de Pedidos de la Tiendita");
+        navigate("/pedidos-tiendita");
+      }}
+    >
+      Gestión de pedidos
+    </button>
+
     {localStorage.getItem("rolUsuario") === "ADMINISTRADOR" && (
       <button
         style={botonSubmenu}
