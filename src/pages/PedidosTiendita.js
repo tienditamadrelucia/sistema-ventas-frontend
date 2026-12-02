@@ -678,7 +678,7 @@ export default function PedidosTiendita() {
   );
     return (
     <div className="pt-pagina">
-      <Encabezado />
+      <Encabezado sede={SEDE} />
 
       <h2 className="pt-centrado">
         GESTIÓN DE PEDIDOS — TIENDITA
@@ -1093,7 +1093,7 @@ export default function PedidosTiendita() {
 
               {puedeCancelar && (
                 <button
-                  className="pt-volver"
+                  className="pt-cancelar"
                   disabled={procesando}
                   onClick={abrirCancelacion}
                 >

@@ -1,31 +1,37 @@
 .pt-pagina {
   width: 100%;
-  padding: 0 20px 30px;
+  padding: 0 15px 20px;
   box-sizing: border-box;
-  background-color: #fff;
-  color: #222;
+  background-color: white;
+  color: black;
+  font-family: Arial, sans-serif;
+  font-size: 14px;
 }
 
 .pt-centrado {
   text-align: center;
-  margin: 20px 0;
+  margin: 10px 0;
+  font-family: Arial, sans-serif;
 }
 
 /* SECCIONES */
 
-.pt-seccion {
+.pt-seccion,
+.pt-subseccion {
   border: 1px solid #ccc;
   border-radius: 8px;
-  padding: 15px;
-  margin: 15px 0;
+  padding: 10px;
+  margin: 10px 0;
   min-width: 0;
 }
 
 .pt-seccion legend,
 .pt-subseccion legend {
+  font-family: Arial, sans-serif;
+  font-size: 15px;
   font-weight: bold;
-  padding: 0 8px;
-  color: #5A2D16;
+  padding: 0 6px;
+  color: black;
 }
 
 .pt-seccion-amplia {
@@ -33,20 +39,12 @@
   box-sizing: border-box;
 }
 
-.pt-subseccion {
-  border: 1px solid #ccc;
-  border-radius: 6px;
-  padding: 12px;
-  margin: 15px 0;
-  min-width: 0;
-}
-
 /* DISTRIBUCIÓN DE CAMPOS */
 
 .pt-grid-dos,
 .pt-grid-tres {
   display: grid;
-  gap: 15px;
+  gap: 10px;
   align-items: start;
 }
 
@@ -61,40 +59,32 @@
 .pt-campo {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  font-weight: bold;
-  margin-bottom: 12px;
+  gap: 5px;
+  margin-bottom: 10px;
+  font-weight: normal;
 }
 
 .pt-pagina input,
 .pt-pagina select,
 .pt-pagina textarea {
-  padding: 8px;
-  border: 1px solid #bbb;
+  padding: 6px;
+  border: 1px solid #ccc;
   border-radius: 4px;
-  font-family: inherit;
-  font-size: 14px;
+  font-family: Arial, sans-serif;
+  font-size: 13px;
   box-sizing: border-box;
-  background-color: #fff;
-  color: #222;
+  background-color: white;
+  color: black;
 }
 
 .pt-campo input,
 .pt-campo select,
 .pt-campo textarea {
   width: 100%;
-  font-weight: normal;
 }
 
 .pt-pagina textarea {
   resize: vertical;
-}
-
-.pt-pagina input:focus,
-.pt-pagina select:focus,
-.pt-pagina textarea:focus {
-  outline: 2px solid #84B09C;
-  outline-offset: 1px;
 }
 
 /* BOTONES */
@@ -104,40 +94,42 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  margin: 15px 0;
+  gap: 15px;
+  margin: 10px 0;
 }
 
 .pt-boton,
-.pt-volver {
-  border: none;
-  border-radius: 5px;
-  padding: 10px 16px;
-  font-size: 13px;
-  font-weight: bold;
-  color: #222;
+.pt-volver,
+.pt-cancelar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 15px;
+  min-height: 32px;
+  border: 1px solid #ccc;
+  border-radius: 8px;
+  font-family: "Arial Black", Arial, sans-serif;
+  font-size: 12px;
+  font-weight: 800;
+  color: white;
   cursor: pointer;
-  transition: background-color 0.2s;
+  box-sizing: border-box;
 }
 
 .pt-boton {
   background-color: #84B09C;
 }
 
-.pt-boton:hover:not(:disabled) {
-  background-color: #6D9B86;
-}
-
 .pt-volver {
   background-color: #FC9E9B;
 }
 
-.pt-volver:hover:not(:disabled) {
-  background-color: #F18582;
+.pt-cancelar {
+  background-color: #84868a;
 }
 
 .pt-pagina button:disabled {
-  opacity: 0.55;
+  opacity: 0.5;
   cursor: not-allowed;
 }
 
@@ -146,35 +138,34 @@
 .pt-tabla-contenedor {
   width: 100%;
   overflow-x: auto;
-  margin: 12px 0;
+  margin: 10px 0;
 }
 
 .pt-tabla {
   width: 100%;
   border-collapse: collapse;
+  font-family: Arial, sans-serif;
   font-size: 13px;
-}
-
-.pt-tabla th,
-.pt-tabla td {
-  border: 1px solid #ccc;
-  padding: 9px;
-  text-align: center;
-  vertical-align: middle;
+  background-color: white;
 }
 
 .pt-tabla th {
   background-color: #F9CEAE;
-  color: #222;
-  font-weight: bold;
+  color: black;
+  border: 1px solid #9b9898;
+  padding: 6px;
+  font-family: "Arial Black", Arial, sans-serif;
+  font-weight: normal;
+  text-align: center;
 }
 
-.pt-tabla tbody tr:nth-child(even) {
-  background-color: #FFF8F3;
-}
-
-.pt-tabla tbody tr:hover {
-  background-color: #FDE9DA;
+.pt-tabla td {
+  background-color: white;
+  color: black;
+  border: 1px solid #ccc;
+  padding: 6px;
+  text-align: center;
+  vertical-align: middle;
 }
 
 .pt-tabla .pt-izquierda {
@@ -190,20 +181,20 @@
 }
 
 .pt-tabla .pt-cantidad {
-  width: 95px;
-  min-width: 75px;
+  width: 90px;
+  min-width: 70px;
   text-align: center;
 }
 
-/* SEMÁFORO DE PEDIDOS */
+/* SEMÁFORO */
 
 .pt-leyenda {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   gap: 15px;
-  margin: 18px 0;
-  font-size: 13px;
+  margin: 12px 0;
+  font-size: 12px;
 }
 
 .pt-leyenda span {
@@ -219,7 +210,7 @@
   border-radius: 50%;
   vertical-align: middle;
   flex-shrink: 0;
-  border: 1px solid rgba(0, 0, 0, 0.15);
+  border: 1px solid #999;
 }
 
 .pt-semaforo.verde {
@@ -247,23 +238,25 @@
 .pt-error,
 .pt-exito,
 .pt-aviso {
-  padding: 12px;
-  border-radius: 5px;
-  margin: 12px 0;
+  padding: 8px 10px;
+  border-radius: 6px;
+  margin: 10px 0;
+  font-family: Arial, sans-serif;
+  font-size: 13px;
   font-weight: bold;
   overflow-wrap: anywhere;
 }
 
 .pt-error {
   color: #A61B1B;
-  background-color: #FDE8E8;
-  border: 1px solid #F5B5B5;
+  background-color: #FFF5F5;
+  border: 1px solid #FC9E9B;
 }
 
 .pt-exito {
   color: #23643B;
   background-color: #E7F4EA;
-  border: 1px solid #A9D4B4;
+  border: 1px solid #84B09C;
 }
 
 .pt-aviso {
@@ -278,8 +271,8 @@
 .pt-fotografias {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
-  margin: 12px 0;
+  gap: 10px;
+  margin: 10px 0;
 }
 
 .pt-fotografia {
@@ -294,13 +287,14 @@
   width: 120px;
   height: 100px;
   object-fit: contain;
-  background-color: #fafafa;
+  background-color: #f3f3f3;
   border: 1px solid #ccc;
-  border-radius: 5px;
+  border-radius: 6px;
   cursor: pointer;
 }
 
 .pt-fotografia small {
+  font-family: Arial, sans-serif;
   font-size: 11px;
   text-align: center;
   overflow-wrap: anywhere;
@@ -313,8 +307,8 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 10px;
-  border-bottom: 1px solid #ddd;
-  padding: 8px 0;
+  border-bottom: 1px solid #ccc;
+  padding: 6px 0;
 }
 
 .pt-archivo span {
@@ -323,25 +317,20 @@
 }
 
 .pt-archivo button {
-  padding: 6px 10px;
+  padding: 5px 10px;
   font-size: 11px;
 }
 
-/* ADAPTACIÓN A CELULARES Y TABLETAS */
+/* PANTALLAS PEQUEÑAS */
 
 @media (max-width: 768px) {
   .pt-pagina {
-    padding: 0 10px 20px;
+    padding: 0 10px 15px;
   }
 
   .pt-grid-dos,
   .pt-grid-tres {
     grid-template-columns: 1fr;
-    gap: 10px;
-  }
-
-  .pt-seccion {
-    padding: 10px;
   }
 
   .pt-centrado {
@@ -354,13 +343,14 @@
 
   .pt-tabla th,
   .pt-tabla td {
-    padding: 7px;
+    padding: 5px;
   }
 
   .pt-boton,
-  .pt-volver {
-    padding: 9px 12px;
-    font-size: 12px;
+  .pt-volver,
+  .pt-cancelar {
+    padding: 7px 10px;
+    font-size: 11px;
   }
 
   .pt-leyenda {
