@@ -851,6 +851,46 @@ export default function Huevos() {
     }
   }
 
+  // CORREGIR FECHA DE GASTO
+function modificarFechaGasto(gasto) {
+  if (!esAdmin || bloqueado || !form.grupoId) return;
+  const anterior = String(gasto.fecha).slice(0, 10);
+  const nuevaFecha = window.prompt(
+    `Fecha correcta de ${gasto.descripcion} (AAAA-MM-DD):`, anterior
+  );
+  if (nuevaFecha === null) return;
+  const fecha = nuevaFecha.trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha) || fecha > fechaHoy()) {
+    window.alert("Ingrese una fecha válida en formato AAAA-MM-DD.");
+    return;
+  }
+  if (fecha === anterior) return;
+  const motivo = window.prompt("Motivo de la corrección:");
+  if (!motivo?.trim()) return;
+  if (!window.confirm(`¿Cambiar la fecha del gasto de ${fechaTexto(anterior)} a ${fechaTexto(fecha)}?`)) return;
+  enviar(`/gastos/${gasto._id}/fecha`, "PUT", {
+    grupoId: form.grupoId,
+    fecha,
+    motivo: motivo.trim(),
+    versionEsperada: gasto.version
+  });
+}
+// ELIMINAR GASTO COMPLETO
+function eliminarGasto(gasto) {
+  if (!esAdmin || bloqueado || !form.grupoId) return;
+  const motivo = window.prompt(`Motivo para eliminar ${gasto.descripcion}:`);
+  if (!motivo?.trim()) return;
+  if (!window.confirm(
+    `¿ELIMINAR DEFINITIVAMENTE EL GASTO?\n\n${gasto.descripcion}\n${fechaTexto(gasto.fecha)}\nImporte asignado: ${moneda(gasto.asignacion.montoAsignado)} ${gasto.moneda}\nSede pagadora: ${gasto.sede}\n\nSe eliminará el gasto original, no solamente su asignación.`
+  )) return;
+  enviar(`/gastos/${gasto._id}`, "DELETE", {
+    grupoId: form.grupoId,
+    motivo: motivo.trim(),
+    confirmar: true,
+    versionEsperada: gasto.version
+  });
+}
+
   // BUSCAR GASTOS YA REGISTRADOS
   async function buscarGastos(pagina = 1) {
     if (buscando) return;
@@ -2043,29 +2083,27 @@ export default function Huevos() {
 
                     <td style={celda}>
                       {esAdmin && (
-                        <button
-                          style={volver}
-                          disabled={bloqueado}
-                          onClick={() => {
-                            const confirmar = window.confirm(
-                              "¿Quitar la asignación a este grupo? " +
-                              "El gasto y el pago original se conservarán."
-                            );
-
-                            if (confirmar) {
-                              enviar(
-                                `/gastos/${gasto._id}/asignacion`,
-                                "DELETE",
-                                {
-                                  grupoId: form.grupoId,
-                                  versionEsperada: gasto.version
-                                }
-                              );
-                            }
-                          }}
-                        >
-                          Desvincular
-                        </button>
+                      <>
+                      <button type="button" style={boton} disabled={bloqueado}
+                          onClick={() => modificarFechaGasto(gasto)}>
+                        Modificar fecha
+                      </button>
+                      <button type="button" style={volver} disabled={bloqueado}
+                        onClick={() => {
+                        if (window.confirm("¿Quitar la asignación a este grupo? El gasto y el pago original se conservarán.")) {
+                          enviar(`/gastos/${gasto._id}/asignacion`, "DELETE", {
+                          grupoId: form.grupoId,
+                          versionEsperada: gasto.version
+                        });
+                        }
+                        }}>
+                        Desvincular
+                      </button>
+                      <button type="button" style={{ ...boton, backgroundColor: "#B42318" }}
+                          disabled={bloqueado} onClick={() => eliminarGasto(gasto)}>
+                        Eliminar
+                      </button>
+                      </>
                       )}
                     </td>
                   </tr>
