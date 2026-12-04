@@ -1490,7 +1490,7 @@ const despachosPendientes = directa ? [] : envios.filter(
               );
             })}
           </fieldset>
-            )}
+          )}
 
           {/* HISTORIAL GENERAL DEL PEDIDO */}
 
