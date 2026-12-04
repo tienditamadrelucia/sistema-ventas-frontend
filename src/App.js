@@ -162,10 +162,10 @@ function App() {
         <Route path="/documentos-salidas"  element={<ProtectedRoute><DocumentosInventario key="documentos-salidas" tipoInicial="SALIDA"/></ProtectedRoute>}/>
         <Route path="/revision-inventario" element={<ProtectedRoute><DocumentosInventario key="revision-inventario" modoRevision/></ProtectedRoute>}/>
         <Route path="/configuracion-pedidos" element={<ProtectedRoute><ConfiguracionPedidos /></ProtectedRoute>}/>
-        <Route path="/registrar-pedido" element={<ProtectedRoute><RegistrarPedido /></ProtectedRoute>}/>        
+        <Route path="/registrar-pedido" element={<ProtectedRoute><RegistrarPedido key="tiendita" sede="TIENDITA" /></ProtectedRoute>}/>
+        <Route path="/registrar-pedido-monasterio" element={<ProtectedRoute><RegistrarPedido key="monasterio" sede="MONASTERIO" /></ProtectedRoute>}/>
         <Route path="/pedidos-monasterio" element={<ProtectedRoute><PedidosMonasterio /></ProtectedRoute>}/>
-        <Route path="/pedidos-tiendita" element={<PedidosTiendita />} 
-/>
+        <Route path="/pedidos-tiendita" element={<ProtectedRoute><PedidosTiendita /></ProtectedRoute>}/>
       </Routes>
     </BrowserRouter>
   );

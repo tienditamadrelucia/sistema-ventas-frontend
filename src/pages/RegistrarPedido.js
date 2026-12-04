@@ -26,7 +26,7 @@ const articuloInicial = () => ({
 const formularioInicial = () => ({
   clienteId: null, identificacion: "", cliente: "",
   telefono: "", direccion: "", fechaEntrega: "",
-  horaEntrega: "", observaciones: ""
+  horaEntrega: "", lugarEntrega: "", observaciones: ""
 });
 
 function fechaActualVenezuela() {
@@ -36,7 +36,7 @@ function fechaActualVenezuela() {
   }).format(new Date());
 }
 
-export default function RegistrarPedido() {
+export default function RegistrarPedido({ sede = "TIENDITA" }) {
   const navigate = useNavigate();
   const [formulario, setFormulario] = useState(formularioInicial);
   const [modoCliente, setModoCliente] = useState("REGISTRADO");
@@ -123,7 +123,7 @@ export default function RegistrarPedido() {
     setCargandoProductos(true);
     async function cargar() {
       try {
-        const respuesta = await productosParaPedidos(categoria);
+        const respuesta = await productosParaPedidos(categoria, sede);
         if (vigente) {
           setProductos(Array.isArray(respuesta)
             ? respuesta : respuesta.productos || []);
@@ -136,7 +136,7 @@ export default function RegistrarPedido() {
     }
     cargar();
     return () => { vigente = false; };
-  }, [categoria]);
+  }, [categoria, sede]);
 
   function cambiarCategoria(valor) {
     setCategoria(valor);
@@ -324,35 +324,35 @@ export default function RegistrarPedido() {
   }
 
   async function retirarFotografiaArticulo(indice) {
-    if (bloqueado) return;
-    const foto = articulo.fotografias[indice];
-    if (!foto) return;
-    if (!foto._id) {
-      setArticulo(prev => ({
-        ...prev, fotografias: prev.fotografias.filter((_, i) => i !== indice)
-      }));
-      return;
-    }
-    if (!pedidoGuardado?._id || !articulo._id) return;
-    if (!window.confirm("¿Eliminar esta fotografía del pedido?")) return;
-    setProcesando(true);
-    setError("");
-    try {
-      await retirarFotografiaPedido(pedidoGuardado._id, foto._id, articulo._id);
-      setArticulo(prev => ({
-        ...prev, fotografias: prev.fotografias.filter(f => f._id !== foto._id)
-      }));
-      setArticulos(prev => prev.map(a => a._id === articulo._id
-        ? { ...a, fotografias: a.fotografias.filter(f => f._id !== foto._id) }
-        : a));
-      const consulta = await consultarPedido(pedidoGuardado._id, "TIENDITA");
-      setPedidoGuardado(consulta.pedido);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setProcesando(false);
-    }
+  if (bloqueado) return;
+  const foto = articulo.fotografias[indice];
+  if (!foto) return;
+  if (!foto._id) {
+    setArticulo(prev => ({
+      ...prev, fotografias: prev.fotografias.filter((_, i) => i !== indice)
+    }));
+    return;
   }
+  if (!pedidoGuardado?._id || !articulo._id) return;
+  if (!window.confirm("¿Eliminar esta fotografía del pedido?")) return;
+  setProcesando(true);
+  setError("");
+  try {
+    await retirarFotografiaPedido(pedidoGuardado._id, foto._id, articulo._id, sede);
+    setArticulo(prev => ({
+      ...prev, fotografias: prev.fotografias.filter(f => f._id !== foto._id)
+    }));
+    setArticulos(prev => prev.map(a => a._id === articulo._id
+      ? { ...a, fotografias: a.fotografias.filter(f => f._id !== foto._id) }
+      : a));
+    const consulta = await consultarPedido(pedidoGuardado._id, sede);
+    setPedidoGuardado(consulta.pedido);
+  } catch (err) {
+    setError(err.message);
+  } finally {
+    setProcesando(false);
+  }
+}
 
   function seleccionarFotografiasPedido(archivos) {
     if (bloqueado) return;
@@ -370,178 +370,186 @@ export default function RegistrarPedido() {
   }
 
   async function retirarFotografiaGeneral(indice) {
-    if (bloqueado) return;
-    const foto = fotografias[indice];
-    if (!foto) return;
-    if (!foto._id) {
-      setFotografias(prev => prev.filter((_, i) => i !== indice));
-      return;
-    }
-    if (!pedidoGuardado?._id) return;
-    if (!window.confirm("¿Eliminar esta fotografía del pedido?")) return;
-    setProcesando(true);
-    setError("");
-    try {
-      await retirarFotografiaPedido(pedidoGuardado._id, foto._id);
-      setFotografias(prev => prev.filter(f => f._id !== foto._id));
-      const consulta = await consultarPedido(pedidoGuardado._id, "TIENDITA");
-      setPedidoGuardado(consulta.pedido);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setProcesando(false);
-    }
+  if (bloqueado) return;
+  const foto = fotografias[indice];
+  if (!foto) return;
+  if (!foto._id) {
+    setFotografias(prev => prev.filter((_, i) => i !== indice));
+    return;
   }
+  if (!pedidoGuardado?._id) return;
+  if (!window.confirm("¿Eliminar esta fotografía del pedido?")) return;
+  setProcesando(true);
+  setError("");
+  try {
+    await retirarFotografiaPedido(pedidoGuardado._id, foto._id, "", sede);
+    setFotografias(prev => prev.filter(f => f._id !== foto._id));
+    const consulta = await consultarPedido(pedidoGuardado._id, sede);
+    setPedidoGuardado(consulta.pedido);
+  } catch (err) {
+    setError(err.message);
+  } finally {
+    setProcesando(false);
+  }
+}
+
     // VALIDAR PEDIDO
   function validarPedido() {
-    if (modoCliente === "REGISTRADO" && !formulario.clienteId) {
-      throw new Error("Seleccione un cliente registrado.");
-    }
-    if (!formulario.cliente.trim()) throw new Error("Ingrese el nombre del cliente.");
-    if (!formulario.telefono.trim()) throw new Error("Ingrese el teléfono de contacto.");
-    if (!formulario.fechaEntrega || !formulario.horaEntrega) {
-      throw new Error("Indique la fecha y hora de entrega.");
-    }
-    const fecha = new Date(`${formulario.fechaEntrega}T${formulario.horaEntrega}:00-04:00`);
-    if (!Number.isFinite(fecha.getTime()) || fecha.getTime() <= Date.now()) {
-      throw new Error("La fecha y hora de entrega deben ser posteriores al momento actual.");
-    }
-    if (articulo.productoId || indiceEdicion !== null) {
-      throw new Error("Agregue o termine de editar el artículo antes de guardar.");
-    }
-    if (!articulos.length) throw new Error("Agregue al menos un artículo al pedido.");
-    if (fotografias.length && !admiteFotos) {
-      throw new Error("Retire las fotografías generales antes de guardar este pedido.");
-    }
-    if (articulos.some(a => !CATEGORIAS_FOTOS.includes(a.categoria) && a.fotografias?.length)) {
-      throw new Error("Solo los ornamentos y manualidades admiten fotografías.");
-    }
+  if (modoCliente === "REGISTRADO" && !formulario.clienteId) {
+    throw new Error("Seleccione un cliente registrado.");
   }
+  if (!formulario.cliente.trim()) throw new Error("Ingrese el nombre del cliente.");
+  if (!formulario.telefono.trim()) throw new Error("Ingrese el teléfono de contacto.");
+  if (!formulario.fechaEntrega || !formulario.horaEntrega) {
+    throw new Error("Indique la fecha y hora de entrega.");
+  }
+  if (!["RUBIO", "SAN CRISTÓBAL"].includes(formulario.lugarEntrega)) {
+    throw new Error("Seleccione el lugar de entrega.");
+  }
+  const fecha = new Date(`${formulario.fechaEntrega}T${formulario.horaEntrega}:00-04:00`);
+  if (!Number.isFinite(fecha.getTime()) || fecha.getTime() <= Date.now()) {
+    throw new Error("La fecha y hora de entrega deben ser posteriores al momento actual.");
+  }
+  if (articulo.productoId || indiceEdicion !== null) {
+    throw new Error("Agregue o termine de editar el artículo antes de guardar.");
+  }
+  if (!articulos.length) throw new Error("Agregue al menos un artículo al pedido.");
+  if (fotografias.length && !admiteFotos) {
+    throw new Error("Retire las fotografías generales antes de guardar este pedido.");
+  }
+  if (articulos.some(a => !CATEGORIAS_FOTOS.includes(a.categoria) && a.fotografias?.length)) {
+    throw new Error("Solo los ornamentos y manualidades admiten fotografías.");
+  }
+}
 
   // DATOS PARA EL SERVIDOR
   function datosPedido() {
-    return {
-      clienteId: formulario.clienteId,
-      cliente: formulario.cliente,
-      telefono: formulario.telefono,
-      fechaEntrega: formulario.fechaEntrega,
-      horaEntrega: formulario.horaEntrega,
-      observaciones: formulario.observaciones,
-      articulos: articulos.map(({ fotografias, ...item }) => item)
-    };
-  }
+  return {
+    sede,
+    clienteId: formulario.clienteId,
+    cliente: formulario.cliente,
+    telefono: formulario.telefono,
+    fechaEntrega: formulario.fechaEntrega,
+    horaEntrega: formulario.horaEntrega,
+    lugarEntrega: formulario.lugarEntrega,
+    observaciones: formulario.observaciones,
+    articulos: articulos.map(({ fotografias, ...item }) => item)
+  };
+}
 
   // CARGAR FOTOGRAFÍAS EN GRUPOS DE SEIS
   async function cargarFotografias(id, archivos, articuloId, alCargar) {
-    const pendientes = archivos.filter(foto => foto instanceof File);
-    for (let i = 0; i < pendientes.length; i += 6) {
-      const grupo = pendientes.slice(i, i + 6);
-      await agregarFotografiasPedido(id, grupo, { articuloId: articuloId || "" });
-      alCargar(grupo);
-    }
+  const pendientes = archivos.filter(foto => foto instanceof File);
+  for (let i = 0; i < pendientes.length; i += 6) {
+    const grupo = pendientes.slice(i, i + 6);
+    await agregarFotografiasPedido(id, grupo, { articuloId: articuloId || "" }, sede);
+    alCargar(grupo);
   }
+}
 
   // GUARDAR BORRADOR
   async function guardarBorrador() {
-    validarPedido();
-    const datos = datosPedido();
-    let actual = pedidoGuardado;
-    if (actual?._id) {
-      const consulta = await consultarPedido(actual._id, "TIENDITA");
-      if (consulta.pedido.estado !== "SIN_ENVIAR") {
-        setPedidoGuardado(consulta.pedido);
-        throw new Error("Este pedido ya no se puede modificar.");
-      }
-      if (consulta.pedido.revision !== actual.revision) {
-        throw new Error("El pedido tiene cambios en el servidor. Revise su información antes de continuar.");
-      }
+  validarPedido();
+  const datos = datosPedido();
+  let actual = pedidoGuardado;
+  if (actual?._id) {
+    const consulta = await consultarPedido(actual._id, sede);
+    if (consulta.pedido.estado !== "SIN_ENVIAR") {
+      setPedidoGuardado(consulta.pedido);
+      throw new Error("Este pedido ya no se puede modificar.");
     }
-    const respuesta = actual
-      ? await modificarPedido(actual._id, { ...datos, revision: actual.revision })
-      : await crearPedido(datos);
-    let guardado = respuesta.pedido;
-    const id = guardado._id;
-    const articulosLocales = articulos.map((item, i) => ({
-      ...item, _id: guardado.articulos[i]._id
-    }));
-    setPedidoGuardado(guardado);
-    setArticulos(articulosLocales);
-    try {
-      if (admiteFotos) {
-        await cargarFotografias(id, fotografias, "", grupo => {
-          setFotografias(prev => prev.filter(foto => !grupo.includes(foto)));
-        });
-      }
-      for (const item of articulosLocales) {
-        if (!CATEGORIAS_FOTOS.includes(item.categoria)) continue;
-        await cargarFotografias(id, item.fotografias || [], item._id, grupo => {
-          setArticulos(prev => prev.map(art => art._id === item._id
-            ? { ...art, fotografias: art.fotografias.filter(foto => !grupo.includes(foto)) }
-            : art));
-        });
-      }
-    } finally {
-      const consulta = await consultarPedido(id, "TIENDITA");
-      guardado = consulta.pedido;
-      setPedidoGuardado(guardado);
-      setFotografias(prev => [
-        ...(guardado.fotografias || []),
-        ...prev.filter(foto => foto instanceof File)
-      ]);
-      setArticulos(prev => guardado.articulos.map(item => ({
-        ...item,
-        fotografias: [
-          ...(item.fotografias || []),
-          ...(prev.find(art => art._id === item._id)?.fotografias || [])
-            .filter(foto => foto instanceof File)
-        ]
-      })));
+    if (consulta.pedido.revision !== actual.revision) {
+      throw new Error("El pedido tiene cambios en el servidor. Revise su información antes de continuar.");
     }
-    return guardado;
   }
+  const respuesta = actual
+    ? await modificarPedido(actual._id, { ...datos, revision: actual.revision }, sede)
+    : await crearPedido(datos, sede);
+  let guardado = respuesta.pedido;
+  const id = guardado._id;
+  const articulosLocales = articulos.map((item, i) => ({
+    ...item, _id: guardado.articulos[i]._id
+  }));
+  setPedidoGuardado(guardado);
+  setArticulos(articulosLocales);
+  try {
+    if (admiteFotos) {
+      await cargarFotografias(id, fotografias, "", grupo => {
+        setFotografias(prev => prev.filter(foto => !grupo.includes(foto)));
+      });
+    }
+    for (const item of articulosLocales) {
+      if (!CATEGORIAS_FOTOS.includes(item.categoria)) continue;
+      await cargarFotografias(id, item.fotografias || [], item._id, grupo => {
+        setArticulos(prev => prev.map(art => art._id === item._id
+          ? { ...art, fotografias: art.fotografias.filter(foto => !grupo.includes(foto)) }
+          : art));
+      });
+    }
+  } finally {
+    const consulta = await consultarPedido(id, sede);
+    guardado = consulta.pedido;
+    setPedidoGuardado(guardado);
+    setFotografias(prev => [
+      ...(guardado.fotografias || []),
+      ...prev.filter(foto => foto instanceof File)
+    ]);
+    setArticulos(prev => guardado.articulos.map(item => ({
+      ...item,
+      fotografias: [
+        ...(item.fotografias || []),
+        ...(prev.find(art => art._id === item._id)?.fotografias || [])
+          .filter(foto => foto instanceof File)
+      ]
+    })));
+  }
+  return guardado;
+}
 
   // GUARDAR PEDIDO
   async function guardarPedido() {
-    if (bloqueado) return;
-    setProcesando(true);
-    setError("");
-    setMensaje("");
-    try {
-      const guardado = await guardarBorrador();
-      setMensaje(`Pedido ${guardado.numeroFormateado} guardado correctamente. Pendiente de enviar al Monasterio.`);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setProcesando(false);
-    }
+  if (bloqueado) return;
+  setProcesando(true);
+  setError("");
+  setMensaje("");
+  try {
+    const guardado = await guardarBorrador();
+    setMensaje(sede === "MONASTERIO"
+      ? `Pedido ${guardado.numeroFormateado} registrado correctamente.`
+      : `Pedido ${guardado.numeroFormateado} guardado correctamente. Pendiente de enviar al Monasterio.`);
+  } catch (err) {
+    setError(err.message);
+  } finally {
+    setProcesando(false);
   }
+}
 
   // ENVIAR AL MONASTERIO
   async function enviarMonasterio() {
-    if (bloqueado) return;
-    setError("");
-    setMensaje("");
-    try {
-      validarPedido();
-    } catch (err) {
-      setError(err.message);
-      return;
-    }
-    if (!window.confirm("¿Confirma que desea guardar y enviar este pedido al Monasterio?")) return;
-    setProcesando(true);
-    try {
-      const guardado = await guardarBorrador();
-      await enviarPedidoMonasterio(guardado._id, guardado.revision);
-      setPedidoGuardado({ ...guardado, estado: "ENVIADO_MONASTERIO" });
-      const consulta = await consultarPedido(guardado._id, "TIENDITA");
-      setPedidoGuardado(consulta.pedido);
-      setMensaje(`Pedido ${guardado.numeroFormateado} enviado correctamente al Monasterio.`);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setProcesando(false);
-    }
+  if (bloqueado || sede !== "TIENDITA") return;
+  setError("");
+  setMensaje("");
+  try {
+    validarPedido();
+  } catch (err) {
+    setError(err.message);
+    return;
   }
+  if (!window.confirm("¿Confirma que desea guardar y enviar este pedido al Monasterio?")) return;
+  setProcesando(true);
+  try {
+    const guardado = await guardarBorrador();
+    await enviarPedidoMonasterio(guardado._id, guardado.revision);
+    setPedidoGuardado({ ...guardado, estado: "ENVIADO_MONASTERIO" });
+    const consulta = await consultarPedido(guardado._id, sede);
+    setPedidoGuardado(consulta.pedido);
+    setMensaje(`Pedido ${guardado.numeroFormateado} enviado correctamente al Monasterio.`);
+  } catch (err) {
+    setError(err.message);
+  } finally {
+    setProcesando(false);
+  }
+}
 
   // REGISTRAR OTRO PEDIDO
   function nuevoPedido() {
@@ -565,17 +573,17 @@ export default function RegistrarPedido() {
   }
 
   function volverMenu() {
-    if (procesando || buscandoClientes) return;
-    if (!enviado && (articulos.length || formulario.cliente || articulo.productoId)) {
-      if (!window.confirm("¿Desea volver al menú? Los cambios que no haya guardado se perderán.")) return;
-    }
-    navigate("/menu");
+  if (procesando || buscandoClientes) return;
+  if (!enviado && (articulos.length || formulario.cliente || articulo.productoId)) {
+    if (!window.confirm("¿Desea volver al menú? Los cambios que no haya guardado se perderán.")) return;
   }
+  navigate(sede === "MONASTERIO" ? "/menu-monasterio" : "/menu");
+}
 
   return (
-    <div className="rp-pagina">
-      <Encabezado sede="TIENDITA" />
-      <h2 className="rp-centrado">REGISTRO DE PEDIDOS</h2>
+    <div className={`rp-pagina ${sede === "MONASTERIO" ? "rp-monasterio" : "rp-tiendita"}`}>
+      <Encabezado sede={sede} />
+      <h2 className="rp-centrado">REGISTRO DE PEDIDOS — {sede}</h2>
       <div className="rp-acciones">
         <button className="rp-volver" onClick={volverMenu}
           disabled={procesando || buscandoClientes}>
@@ -588,7 +596,11 @@ export default function RegistrarPedido() {
       </div>
       <div className="rp-centrado">
         <p><strong>N.º de pedido:</strong> {pedidoGuardado?.numeroFormateado || "Por asignar"}</p>
-        <p><strong>Estado:</strong> {pedidoGuardado?.estado?.replace(/_/g, " ") || "NUEVO PEDIDO"}</p>
+        <p><strong>Estado:</strong> {
+          sede === "MONASTERIO" && pedidoGuardado?.estado === "SIN_ENVIAR"
+          ? "PENDIENTE"
+          : pedidoGuardado?.estado?.replace(/_/g, " ") || "NUEVO PEDIDO"
+        }</p>
       </div>
 
       {/* DATOS DEL CLIENTE */}
@@ -689,9 +701,9 @@ export default function RegistrarPedido() {
         </div>
       </fieldset>
 
-      {/* FECHA Y HORA DE ENTREGA */}
+      {/* DATOS DE ENTREGA */}
       <fieldset className="rp-seccion" disabled={bloqueado}>
-        <legend>FECHA Y HORA DE ENTREGA</legend>
+        <legend>DATOS DE ENTREGA</legend>
         <div className="rp-grid-dos">
           <div className="rp-campo">
             <label>Fecha de entrega *</label>
@@ -703,6 +715,15 @@ export default function RegistrarPedido() {
             <label>Hora de entrega *</label>
             <input type="time" value={formulario.horaEntrega}
               onChange={e => cambiarCampo("horaEntrega", e.target.value)} />
+          </div>
+          <div className="rp-campo">
+            <label>Lugar de entrega *</label>
+            <select value={formulario.lugarEntrega}
+              onChange={e => cambiarCampo("lugarEntrega", e.target.value)} required>
+              <option value="">SELECCIONE</option>
+              <option value="RUBIO">RUBIO</option>
+              <option value="SAN CRISTÓBAL">SAN CRISTÓBAL</option>
+            </select>
           </div>
         </div>
       </fieldset>
@@ -857,16 +878,18 @@ export default function RegistrarPedido() {
         <p className="rp-centrado">Procesando, por favor espere...</p>
       )}
       {!enviado && (
-        <div className="rp-acciones">
-          <button type="button" className="rp-boton" disabled={bloqueado}
-            onClick={guardarPedido}>
-            GUARDAR PEDIDO
-          </button>
+      <div className="rp-acciones">
+        <button type="button" className="rp-boton" disabled={bloqueado}
+          onClick={guardarPedido}>
+          GUARDAR PEDIDO
+        </button>
+        {sede === "TIENDITA" && (
           <button type="button" className="rp-boton" disabled={bloqueado}
             onClick={enviarMonasterio}>
             ENVIAR AL MONASTERIO
           </button>
-        </div>
+        )}
+      </div>
       )}
     </div>
   );

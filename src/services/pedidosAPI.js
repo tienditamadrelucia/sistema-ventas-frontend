@@ -48,10 +48,7 @@ function formulario(datos = {}, fotografias = []) {
   const form = new FormData();
   Object.entries(datos).forEach(([clave, valor]) => {
     if (valor === undefined || valor === null) return;
-    form.append(
-      clave,
-      typeof valor === "object" ? JSON.stringify(valor) : String(valor)
-    );
+    form.append(clave, typeof valor === "object" ? JSON.stringify(valor) : String(valor));
   });
   Array.from(fotografias || []).forEach(foto => {
     form.append("fotografias", foto);
@@ -60,8 +57,8 @@ function formulario(datos = {}, fotografias = []) {
 }
 
 // PRODUCTOS DISPONIBLES PARA PEDIDOS
-export function productosParaPedidos(categoria = "") {
-  return solicitar(`/productos${parametros({ categoria })}`);
+export function productosParaPedidos(categoria = "", sede = "TIENDITA") {
+  return solicitar(`/productos${parametros({ categoria, sede })}`);
 }
 
 // LISTADO, CONSULTA Y ALERTAS
@@ -78,28 +75,24 @@ export function alertasPedidos(sede) {
 }
 
 // REGISTRO Y MODIFICACIÓN
-export function crearPedido(datos) {
-  return enviar("", datos);
+export function crearPedido(datos, sede = datos?.sede || "TIENDITA") {
+  return enviar("", { ...datos, sede });
 }
 
-export function modificarPedido(id, datos) {
-  return enviar(`/${id}`, datos, "PUT");
+export function modificarPedido(id, datos, sede = datos?.sede || "TIENDITA") {
+  return enviar(`/${id}`, { ...datos, sede }, "PUT");
 }
 
 // FOTOGRAFÍAS DE REFERENCIA
-export function agregarFotografiasPedido(id, fotografias, datos = {}) {
+export function agregarFotografiasPedido(id, fotografias, datos = {}, sede = datos?.sede || "TIENDITA") {
   return solicitar(`/${id}/fotografias`, {
     method: "POST",
-    body: formulario(datos, fotografias)
+    body: formulario({ ...datos, sede }, fotografias)
   });
 }
 
-export function retirarFotografiaPedido(id, fotografiaId, articuloId = "") {
-  return enviar(
-    `/${id}/fotografias/${fotografiaId}`,
-    { articuloId },
-    "DELETE"
-  );
+export function retirarFotografiaPedido(id, fotografiaId, articuloId = "", sede = "TIENDITA") {
+  return enviar(`/${id}/fotografias/${fotografiaId}`, { articuloId, sede }, "DELETE");
 }
 
 // ENVÍO Y RECEPCIÓN EN MONASTERIO
@@ -133,9 +126,7 @@ export function despacharPedidoTiendita(id, datos, fotografias) {
 }
 
 // RECEPCIÓN DE DESPACHOS
-export function recibirDespachoTiendita(
-  id, envioId, datos, fotografias = []
-) {
+export function recibirDespachoTiendita(id, envioId, datos, fotografias = []) {
   return solicitar(`/${id}/despachos/${envioId}/recepcion`, {
     method: "POST",
     body: formulario(datos, fotografias)
@@ -148,13 +139,13 @@ export function conciliarDespachoPedido(id, envioId, datos) {
 }
 
 // ENTREGA AL CLIENTE
-export function entregarPedidoCliente(id, datos) {
-  return enviar(`/${id}/entrega`, datos);
+export function entregarPedidoCliente(id, datos, sede = datos?.sede || "TIENDITA") {
+  return enviar(`/${id}/entrega`, { ...datos, sede });
 }
 
 // CANCELACIÓN
-export function cancelarPedido(id, datos) {
-  return enviar(`/${id}/cancelar`, datos);
+export function cancelarPedido(id, datos, sede = datos?.sede || "TIENDITA") {
+  return enviar(`/${id}/cancelar`, { ...datos, sede });
 }
 
 // CONFIGURACIÓN DE PRODUCTOS PARA PEDIDOS
