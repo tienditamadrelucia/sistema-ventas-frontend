@@ -63,11 +63,17 @@ const ReporteSalidas = () => {
         return;
       }
 
-      if (Array.isArray(datos)) {
-        setReporte(datos);
-      } else {
-        setReporte(datos.reporte || []);
+      const registros = Array.isArray(datos) ? datos : datos.reporte || [];
+      const inconsistencias = registros.some(e =>
+        (e.sede ?? "TIENDITA") !== sede ||
+        (e.productoId?.sede && e.productoId.sede !== sede)
+      );
+      if (inconsistencias) {
+        setReporte([]);
+        alert("El reporte contiene registros de otra sede. Revise la información antes de imprimir.");
+        return;
       }
+      setReporte(registros);
 
       setConsultaRealizada(true);
 
@@ -112,7 +118,7 @@ const ReporteSalidas = () => {
   // =====================================================
   const imprimirReporte = () => {
 
-    if (reporte.length === 0) {
+    if (procesando || !consultaRealizada || reporte.length === 0) {
       alert("Primero debe generar un reporte.");
       return;
     }
@@ -362,7 +368,7 @@ const ReporteSalidas = () => {
           {/* IMPRIMIR / PDF */}
           <button
             onClick={imprimirReporte}
-            disabled={reporte.length === 0}
+            disabled={procesando || !consultaRealizada || reporte.length === 0}
             style={{
               width: "150px",
               padding: "8px",
@@ -403,7 +409,7 @@ const ReporteSalidas = () => {
       {/* =====================================================
           DOCUMENTO CONTABLE
       ===================================================== */}
-      {reporte.length > 0 && (
+      {!procesando && consultaRealizada && reporte.length > 0 && (
 
         <div className="reporte-impresion">
 
