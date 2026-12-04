@@ -46,6 +46,20 @@ function fechaTexto(fecha) {
   });
 }
 
+function soloFecha(fecha) {
+  if (!fecha) return "—";
+  return new Date(fecha).toLocaleDateString("es-VE", {
+    timeZone: "America/Caracas", dateStyle: "short"
+  });
+}
+function soloHora(fecha) {
+  if (!fecha) return "—";
+  return new Date(fecha).toLocaleTimeString("es-VE", {
+    timeZone: "America/Caracas", hour: "2-digit",
+    minute: "2-digit", hour12: true
+  });
+}
+
 function numeroPedido(pedido) {
   return pedido.numeroFormateado ||
     `PED-${String(pedido.numero).padStart(6, "0")}`;
@@ -645,37 +659,26 @@ export default function PedidosTiendita() {
   // DISPONIBILIDAD DE OPERACIONES
   // =====================================================
 
-  const activo =
-    pedido &&
-    !FINALIZADOS.includes(pedido.estado);
-
-  const esBorrador =
-    activo &&
-    pedido.estado === "SIN_ENVIAR";
-
-  const puedeEntregar =
-    activo &&
-    pedido.articulos.some(a =>
-      diferencia(
-        a.cantidadRecibida,
-        a.cantidadEntregada
-      ) > 0
-    );
-
-  const puedeCancelar =
-    activo &&
-    !pedido.fechaInicioElaboracion &&
-    !envios.length &&
-    pedido.articulos.every(a =>
-      Number(a.cantidadPreparada || 0) === 0 &&
-      Number(a.cantidadEnviada || 0) === 0 &&
-      Number(a.cantidadRecibida || 0) === 0 &&
-      Number(a.cantidadEntregada || 0) === 0
-    );
-
-  const despachosPendientes = envios.filter(
-    envio => envio.estado === "ENVIADO"
+  const activo = pedido && !FINALIZADOS.includes(pedido.estado);
+const origenTiendita = (pedido?.sedeOrigen || "TIENDITA") === SEDE;
+const directa = pedido?.lugarEntrega === "RUBIO";
+const esBorrador = activo && origenTiendita && pedido.estado === "SIN_ENVIAR";
+const puedeEntregar = activo && !directa &&
+  pedido.articulos.some(a =>
+    diferencia(a.cantidadRecibida, a.cantidadEntregada) > 0
   );
+const puedeCancelar = activo && origenTiendita &&
+  !pedido.fechaInicioElaboracion && !envios.length &&
+  pedido.articulos.every(a =>
+    Number(a.cantidadPreparada || 0) === 0 &&
+    Number(a.cantidadEnviada || 0) === 0 &&
+    Number(a.cantidadRecibida || 0) === 0 &&
+    Number(a.cantidadEntregada || 0) === 0
+  );
+const despachosPendientes = directa ? [] : envios.filter(
+  envio => envio.estado === "ENVIADO"
+);
+
     return (
     <div className="pt-pagina">
       <Encabezado sede={SEDE} />
@@ -819,65 +822,47 @@ export default function PedidosTiendita() {
 
           <div className="pt-tabla-contenedor">
             <table className="pt-tabla">
-              <thead>
-                <tr>
-                  <th>Urgencia</th>
-                  <th>Pedido</th>
-                  <th>Cliente</th>
-                  <th>Categorías</th>
-                  <th>Fecha y hora de entrega</th>
-                  <th>Estado</th>
-                  <th>Acción</th>
-                </tr>
-              </thead>
-
-              <tbody>
-                {pedidos.map(p => (
-                  <tr key={p._id}>
-                    <td>
-                      <i className={`pt-semaforo ${colorEntrega(p, ahora)}`} />
-                    </td>
-
-                    <td>{numeroPedido(p)}</td>
-
-                    <td className="pt-izquierda">
-                      {p.cliente}
-                    </td>
-
-                    <td>
-                      {[...new Set(
-                        (p.articulos || []).map(a => a.categoria)
-                      )].join(", ")}
-                    </td>
-
-                    <td>{fechaTexto(p.fechaEntrega)}</td>
-
-                    <td>{ESTADOS[p.estado] || p.estado}</td>
-
-                    <td>
-                      <button
-                        className="pt-boton"
-                        disabled={procesando || cargando}
-                        onClick={() => abrirPedido(p._id)}
-                      >
-                        VER PEDIDO
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-
-                {!pedidos.length && (
+                <thead>
                   <tr>
-                    <td colSpan="7">
-                      {cargando
-                        ? "Cargando pedidos..."
-                        : "No se encontraron pedidos."}
-                    </td>
+                    <th>Urgencia</th>
+                    <th>Pedido</th>
+                    <th>Cliente</th>
+                    <th>Categorías</th>
+                    <th>Fecha de entrega</th>
+                    <th>Hora</th>
+                    <th>Lugar de entrega</th>
+                    <th>Estado</th>
+                    <th>Acción</th>
                   </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {pedidos.map(p => (
+                    <tr key={p._id}>
+                      <td><i className={`pt-semaforo ${colorEntrega(p, ahora)}`} /></td>
+                      <td>{numeroPedido(p)}</td>
+                      <td className="pt-izquierda">{p.cliente}</td>
+                      <td>{[...new Set((p.articulos || []).map(a => a.categoria))].join(", ")}</td>
+                      <td>{soloFecha(p.fechaEntrega)}</td>
+                      <td>{soloHora(p.fechaEntrega)}</td>
+                      <td>{p.lugarEntrega || "SAN CRISTÓBAL"}</td>
+                      <td>
+                        {p.sedeOrigen === "MONASTERIO" && p.estado === "SIN_ENVIAR"
+                          ? "Pendiente" : ESTADOS[p.estado] || p.estado}
+                      </td>
+                      <td>
+                        <button className="pt-boton" disabled={procesando || cargando}
+                          onClick={() => abrirPedido(p._id)}>VER PEDIDO</button>
+                      </td>
+                    </tr>
+                  ))}
+                  {!pedidos.length && (
+                    <tr><td colSpan="9">
+                      {cargando ? "Cargando pedidos..." : "No se encontraron pedidos."}
+                    </td></tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
 
           <div className="pt-acciones">
             <button
@@ -917,61 +902,36 @@ export default function PedidosTiendita() {
             <legend>{numeroPedido(pedido)}</legend>
 
             <div className="pt-grid-dos">
+              <div><strong>Cliente:</strong> {pedido.cliente}</div>
+              <div><strong>Teléfono:</strong> {pedido.telefono || "—"}</div>
+              <div><strong>Fecha del pedido:</strong> {fechaTexto(pedido.fechaPedido)}</div>
+              <div><strong>Registrado en:</strong> {pedido.sedeOrigen || "TIENDITA"}</div>
+              <div><strong>Fecha de entrega:</strong> {soloFecha(pedido.fechaEntrega)}</div>
               <div>
-                <strong>Cliente:</strong> {pedido.cliente}
+                <strong>Hora de entrega:</strong> {soloHora(pedido.fechaEntrega)}
+                {" "}<i className={`pt-semaforo ${colorEntrega(pedido, ahora)}`} />
               </div>
-
-              <div>
-                <strong>Teléfono:</strong> {pedido.telefono || "—"}
-              </div>
-
-              <div>
-                <strong>Fecha del pedido:</strong>{" "}
-                {fechaTexto(pedido.fechaPedido)}
-              </div>
-
-              <div>
-                <strong>Fecha y hora de entrega:</strong>{" "}
-                {fechaTexto(pedido.fechaEntrega)}
-                {" "}
-                <i className={`pt-semaforo ${colorEntrega(pedido, ahora)}`} />
-              </div>
-
+              <div><strong>Lugar de entrega:</strong> {pedido.lugarEntrega || "SAN CRISTÓBAL"}</div>
               <div>
                 <strong>Estado:</strong>{" "}
-                {ESTADOS[pedido.estado] || pedido.estado}
+                {!origenTiendita && pedido.estado === "SIN_ENVIAR"
+                ? "Pendiente" : ESTADOS[pedido.estado] || pedido.estado}
               </div>
-
-              <div>
-                <strong>Registrado por:</strong>{" "}
-                {pedido.responsableRegistro?.nombre || "—"}
-              </div>
-
-              <div>
-                <strong>Enviado al Monasterio:</strong>{" "}
-                {fechaTexto(pedido.fechaEnvioMonasterio)}
-              </div>
-
-              <div>
-                <strong>Recibido en Monasterio:</strong>{" "}
-                {fechaTexto(pedido.fechaRecepcionMonasterio)}
-              </div>
-
-              <div>
-                <strong>Último despacho:</strong>{" "}
-                {fechaTexto(pedido.fechaUltimoEnvioTiendita)}
-              </div>
-
-              <div>
-                <strong>Última recepción:</strong>{" "}
-                {fechaTexto(pedido.fechaUltimaRecepcionTiendita)}
-              </div>
-
-              <div>
-                <strong>Entrega completa:</strong>{" "}
-                {fechaTexto(pedido.fechaEntregaCompleta)}
-              </div>
-            </div>
+              <div><strong>Registrado por:</strong> {pedido.responsableRegistro?.nombre || "—"}</div>
+              {origenTiendita && (
+            <>
+              <div><strong>Enviado al Monasterio:</strong> {fechaTexto(pedido.fechaEnvioMonasterio)}</div>
+              <div><strong>Recibido en Monasterio:</strong> {fechaTexto(pedido.fechaRecepcionMonasterio)}</div>
+            </>
+            )}
+            {!directa && (
+            <>
+            <div><strong>Último despacho:</strong> {fechaTexto(pedido.fechaUltimoEnvioTiendita)}</div>
+            <div><strong>Última recepción:</strong> {fechaTexto(pedido.fechaUltimaRecepcionTiendita)}</div>
+          </>
+          )}
+            <div><strong>Entrega completa:</strong> {fechaTexto(pedido.fechaEntregaCompleta)}</div>
+          </div>
 
             {pedido.observaciones && (
               <p>
@@ -999,75 +959,55 @@ export default function PedidosTiendita() {
 
           <fieldset className="pt-seccion pt-seccion-amplia">
             <legend>Artículos del pedido</legend>
-
             <div className="pt-tabla-contenedor">
-              <table className="pt-tabla">
-                <thead>
-                  <tr>
-                    <th>Código</th>
-                    <th>Descripción</th>
-                    <th>Categoría</th>
-                    <th>Características</th>
-                    <th>Observaciones</th>
-                    <th>Solicitado</th>
-                    <th>Despachado</th>
-                    <th>Recibido</th>
-                    <th>Entregado</th>
-                    <th>Disponible para entregar</th>
-                    <th>Pendiente al cliente</th>
-                    <th>Fotos</th>
+            <table className="pt-tabla">
+              <thead>
+                <tr>
+                  <th>Código</th>
+                  <th>Descripción</th>
+                  <th>Categoría</th>
+                  <th>Características</th>
+                  <th>Observaciones</th>
+                  <th>Solicitado</th>
+                  {!directa && (
+                <>
+                  <th>Despachado</th>
+                  <th>Recibido</th>
+                </>
+                  )}
+                  <th>Entregado</th>
+                  {!directa && <th>Disponible para entregar</th>}
+                  <th>Pendiente al cliente</th>
+                  <th>Fotos</th>
                   </tr>
-                </thead>
-
-                <tbody>
-                  {pedido.articulos.map(a => (
-                    <tr key={a._id}>
-                      <td>{a.codigo}</td>
-
-                      <td className="pt-izquierda">
-                        {a.descripcion}
-                        <br />
-                        {a.medida}
-                      </td>
-
-                      <td>{a.categoria}</td>
-
-                      <td className="pt-izquierda">
-                        {caracteristicas(a)}
-                      </td>
-
-                      <td className="pt-izquierda">
-                        {a.observaciones || "—"}
-                      </td>
-
-                      <td>{a.cantidad}</td>
-                      <td>{a.cantidadEnviada}</td>
-                      <td>{a.cantidadRecibida}</td>
-                      <td>{a.cantidadEntregada}</td>
-
-                      <td>
-                        {diferencia(
-                          a.cantidadRecibida,
-                          a.cantidadEntregada
-                        )}
-                      </td>
-
-                      <td>
-                        {diferencia(
-                          a.cantidad,
-                          a.cantidadEntregada
-                        )}
-                      </td>
-
-                      <td>
-                        <Fotografias fotos={a.fotografias} />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </fieldset>
+              </thead>
+            <tbody>
+            {pedido.articulos.map(a => (
+          <tr key={a._id}>
+            <td>{a.codigo}</td>
+            <td className="pt-izquierda">{a.descripcion}<br />{a.medida}</td>
+            <td>{a.categoria}</td>
+            <td className="pt-izquierda">{caracteristicas(a)}</td>
+            <td className="pt-izquierda">{a.observaciones || "—"}</td>
+            <td>{a.cantidad}</td>
+            {!directa && (
+              <>
+                <td>{a.cantidadEnviada}</td>
+                <td>{a.cantidadRecibida}</td>
+              </>
+            )}
+            <td>{a.cantidadEntregada}</td>
+            {!directa && (
+              <td>{diferencia(a.cantidadRecibida, a.cantidadEntregada)}</td>
+            )}
+            <td>{diferencia(a.cantidad, a.cantidadEntregada)}</td>
+            <td><Fotografias fotos={a.fotografias} /></td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+</fieldset>
 
           {!operacion && (
             <div className="pt-acciones">
@@ -1401,9 +1341,9 @@ export default function PedidosTiendita() {
           )}
 
           {/* HISTORIAL DE DESPACHOS */}
-
-          <fieldset className="pt-seccion pt-seccion-amplia">
-            <legend>Historial de despachos</legend>
+            {!directa && (
+              <fieldset className="pt-seccion pt-seccion-amplia">
+              <legend>Historial de despachos</legend>
 
             {!envios.length && (
               <p>No se han registrado despachos.</p>
@@ -1550,6 +1490,7 @@ export default function PedidosTiendita() {
               );
             })}
           </fieldset>
+            )}
 
           {/* HISTORIAL GENERAL DEL PEDIDO */}
 
