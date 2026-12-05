@@ -65,8 +65,10 @@ export default function CierreMes(){
   return(
   <div>
     <Encabezado sede={sede}/>
+    
     <div style={{padding:"20px",fontFamily:"Times New Roman",maxWidth:"1400px",margin:"auto"}}>
       <h2 style={{textAlign:"center",color:"black",marginBottom:"20px"}}>CIERRE DE MES — {sede}</h2>
+    
       <div style={{...panel,maxWidth:"500px",margin:"auto"}}>
         <label>Seleccione el mes:</label>
         <select value={mes} disabled={procesando} style={campo} onChange={e=>{setMes(e.target.value);setVista(null);}}>
@@ -75,10 +77,16 @@ export default function CierreMes(){
         </select>
         <label>Año:</label>
         <input type="number" value={año} disabled={procesando} style={campo} onChange={e=>{setAño(e.target.value);setVista(null);}}/>
+    
         <div style={{textAlign:"center"}}>
           <button style={{...boton,backgroundColor:colorAccion}} disabled={procesando} onClick={consultar}>CONSULTAR CIERRE</button>
           <button style={{...boton,backgroundColor:habilitado&&!procesando?colorAccion:"#bbb",cursor:habilitado&&!procesando?"pointer":"not-allowed"}} disabled={!habilitado||procesando} onClick={ejecutarCierre}>CERRAR MES</button>
         </div>
+
+        <div style={{textAlign:"center",marginTop:"25px"}}>
+          <button style={{...boton,backgroundColor:colorVolver}} disabled={procesando} onClick={()=>window.history.back()}>VOLVER AL MENÚ</button>
+        </div>
+
         {procesando&&<p style={{textAlign:"center"}}>Procesando, espere...</p>}
       </div>
       {vista&&(
@@ -123,10 +131,7 @@ export default function CierreMes(){
             </table>
           </div>
         </div>
-      )}
-      <div style={{textAlign:"center",marginTop:"25px"}}>
-        <button style={{...boton,backgroundColor:colorVolver}} disabled={procesando} onClick={()=>window.history.back()}>VOLVER AL MENÚ</button>
-      </div>
+      )}      
     </div>
     </div>
   );
