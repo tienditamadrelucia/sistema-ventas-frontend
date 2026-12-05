@@ -10,6 +10,9 @@ export default function CierreMes(){
   const [vista,setVista]=useState(null);
   const meses=["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"];
   const colorTabla=esMonasterio?"#E8D1A5":"#F9CEAE";
+  const colorPrincipal=esMonasterio?"#5A2D16":"#84B09C";
+  const colorAccion=esMonasterio?"#B8862D":"#638276";
+  const colorVolver=esMonasterio?"#5A2D16":"#FC9E9B";
   const boton={padding:"8px 15px",color:"white",border:"none",borderRadius:"6px",fontFamily:"Arial Black",cursor:"pointer",margin:"5px"};
   const campo={width:"100%",padding:"8px",margin:"5px 0 15px",boxSizing:"border-box"};
   const celda={padding:"6px",border:"1px solid #ccc",textAlign:"center"};
