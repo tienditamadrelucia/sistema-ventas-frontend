@@ -118,12 +118,14 @@ export default function CierreMes(){
                   <tr key={f.productoId} style={{backgroundColor:"white"}}>
                     <td style={celda}>{f.codigo}</td>
                     <td style={{...celda,textAlign:"left"}}>{f.descripcion}</td>
-                    <td style={{...celda,color:f.baseConfirmada===false?"#B42318":"black"}}>{formato(f.stockInicial)}</td>
+                    <td style={{...celda,color:f.baseConfirmada===false?"#B42318":"black"}}>
+                      {f.baseConfirmada?formato(f.stockInicial):`PENDIENTE (Ref: ${formato(f.stockInicialReferencia)})`}
+                    </td>
                     <td style={celda}>{formato(f.entradas)}</td>
                     <td style={celda}>{formato(f.salidas)}</td>
                     <td style={celda}>{formato(f.ventasContado)}</td>
                     <td style={celda}>{formato(f.ventasCredito)}</td>
-                    <td style={{...celda,fontWeight:"bold",color:f.baseConfirmada===false||f.stockFinal<0?"#B42318":"black"}}>{formato(f.stockFinal)}</td>
+                    <td style={{...celda,fontWeight:"bold",color:f.baseConfirmada===false||f.stockFinal<0?"#B42318":"black"}}>{f.baseConfirmada?formato(f.stockFinal):`PENDIENTE (Ref: ${formato(f.stockFinalSimulado)})`}</td>
                   </tr>
                 ))}
                 {!filas.length&&<tr><td colSpan={8} style={celda}>No hay productos para mostrar.</td></tr>}
