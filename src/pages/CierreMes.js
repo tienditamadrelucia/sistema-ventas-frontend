@@ -1,6 +1,8 @@
 import React,{useState} from "react";
 import {API_URL} from "../config";
 import {obtenerFechaVenezuela} from "../utils/fechaVenezuela";
+import Encabezado from "../components/Encabezado";
+
 export default function CierreMes(){
   const sede=localStorage.getItem("sede")||"TIENDITA";
   const esMonasterio=sede==="MONASTERIO";
@@ -59,7 +61,10 @@ export default function CierreMes(){
   const prioritarios=detalles.filter(f=>(f.baseConfirmada===false&&tieneMovimiento(f))||f.stockFinal<0);
   const filas=soloPrioritarios?prioritarios:detalles;
   const formato=n=>n===null||n===undefined?"PENDIENTE":Number(n).toLocaleString("es-VE",{maximumFractionDigits:3});
+
   return(
+  <div>
+    <Encabezado sede={sede}/>
     <div style={{padding:"20px",fontFamily:"Times New Roman",maxWidth:"1400px",margin:"auto"}}>
       <h2 style={{textAlign:"center",color:"black",marginBottom:"20px"}}>CIERRE DE MES — {sede}</h2>
       <div style={{...panel,maxWidth:"500px",margin:"auto"}}>
@@ -122,6 +127,7 @@ export default function CierreMes(){
       <div style={{textAlign:"center",marginTop:"25px"}}>
         <button style={{...boton,backgroundColor:colorVolver}} disabled={procesando} onClick={()=>window.history.back()}>VOLVER AL MENÚ</button>
       </div>
+    </div>
     </div>
   );
 }
