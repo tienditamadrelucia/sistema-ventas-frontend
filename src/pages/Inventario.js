@@ -23,9 +23,16 @@ const Inventario=()=>{
   const rol=localStorage.getItem("rolUsuario")?.toUpperCase().trim();
   const administrador=rol==="ADMINISTRADOR";
   const esMonasterio=sede==="MONASTERIO";
-  const fondo=esMonasterio?"#E8D1A5":"#F9CEAE";
-  const principal=esMonasterio?"#B8862D":"#84B09C";
-  const volver=esMonasterio?"#5A2D16":"#FC9E9B";
+  const colores={
+    principal:esMonasterio?"#B8862D":"#84B09C",
+    tabla:esMonasterio?"#E8D1A5":"#F9CEAE",
+    volver:esMonasterio?"#5A2D16":"#FC9E9B",
+    fondo:"#FFFFFF",
+    bordes:"#CCCCCC",
+    campos:"#AAAAAA",
+    texto:"#000000",
+    textoBotones:"#FFFFFF"
+  };
   const [fecha,setFecha]=useState("");
   const [categoria,setCategoria]=useState("");
   const [categorias,setCategorias]=useState([]);
@@ -43,8 +50,13 @@ const Inventario=()=>{
   const impedirGuardar=procesando||bloqueado||!productos.length||inconsistencias>0;
   const impedirFinalizar=impedirGuardar||pendientes>0;
   const estadoActual=estados[estado]||estados.PENDIENTE_REVISION;
-  const boton=(color,deshabilitado=false)=>({padding:"10px 16px",backgroundColor:deshabilitado?"#84868A":color,color:"white",border:"1px solid #ccc",borderRadius:"8px",fontWeight:"bold",cursor:deshabilitado?"not-allowed":"pointer",margin:"4px"});
-  const campo={padding:"8px",borderRadius:"6px",border:"1px solid #aaa",fontSize:"14px"};
+  const boton=(color=colores.principal,deshabilitado=false)=>({
+    padding:"8px 15px",backgroundColor:deshabilitado?"#CCCCCC":color,color:colores.textoBotones,border:"1px solid #CCCCCC",borderRadius:"6px",fontWeight:"bold",fontSize:"13px",cursor:deshabilitado?"not-allowed":"pointer",margin:"4px"
+  });
+  const campo={padding:"6px 8px",borderRadius:"5px",border:`1px solid ${colores.campos}`,fontSize:"14px",boxSizing:"border-box",backgroundColor:"#FFFFFF"};
+  const panel={border:`1px solid ${colores.bordes}`,borderRadius:"8px",padding:"20px",marginBottom:"20px",backgroundColor:"#FFFFFF"};
+  const th={backgroundColor:colores.tabla,border:`1px solid ${colores.bordes}`,padding:"8px",textAlign:"center",fontWeight:"bold"};
+  const td={border:`1px solid ${colores.bordes}`,padding:"6px",verticalAlign:"middle",textAlign:"center"};
   useEffect(()=>{
     async function cargar(){
       try{
@@ -87,6 +99,10 @@ const Inventario=()=>{
     limpiar();
     setFecha("");
     setCategoria("");
+  }
+  function volverMenu(){
+    if(procesando||!confirmarSalir())return;
+    navigate(esMonasterio?"/menu-monasterio":"/menu");
   }
   async function handleBuscar(){
     if(procesando)return;
@@ -131,9 +147,8 @@ const Inventario=()=>{
       setConsultado(true);
       setMensaje(info.motivo||(registros.length?"Inventario guardado recuperado.":"No existe una toma guardada."));
       await auditar(`Consultó inventario ${sede} ${fecha} / ${categoria}`);
-    }catch(error){
-      manejarError(error);
-    }finally{setProcesando(false);}
+    }catch(error){manejarError(error);}
+    finally{setProcesando(false);}
   }
   function actualizarCampo(id,nombre,valor){
     if(bloqueado||procesando)return;
@@ -160,9 +175,8 @@ const Inventario=()=>{
       setMensaje(resultado.mensaje);
       alert(resultado.mensaje);
       await auditar(`${parcial?"Guardó avance":"Finalizó inventario"} ${sede} ${fecha} / ${categoria}`);
-    }catch(error){
-      manejarError(error);
-    }finally{setProcesando(false);}
+    }catch(error){manejarError(error);}
+    finally{setProcesando(false);}
   }
   async function handleReabrir(){
     if(!administrador||estado!=="FINALIZADO"||procesando)return;
@@ -179,88 +193,120 @@ const Inventario=()=>{
       setModificado(false);
       alert(resultado.mensaje+" Presione BUSCAR nuevamente.");
       await auditar(`Reabrió inventario ${sede} ${fecha} / ${categoria}`);
-    }catch(error){
-      manejarError(error);
-    }finally{setProcesando(false);}
+    }catch(error){manejarError(error);}
+    finally{setProcesando(false);}
   }
   const botonesGuardado=()=>(
-    <div style={{textAlign:"center"}}>
+    <div style={{textAlign:"center",margin:"12px 0"}}>
       {!bloqueado&&<>
-        <button disabled={impedirGuardar} style={boton(principal,impedirGuardar)} onClick={()=>handleGuardar(true)}>GUARDAR AVANCE</button>
-        <button disabled={impedirFinalizar} style={boton("#5A2D16",impedirFinalizar)} onClick={()=>handleGuardar(false)}>FINALIZAR INVENTARIO</button>
+        <button disabled={impedirGuardar} style={boton(colores.principal,impedirGuardar)} onClick={()=>handleGuardar(true)}>GUARDAR AVANCE</button>
+        <button disabled={impedirFinalizar} style={boton(colores.principal,impedirFinalizar)} onClick={()=>handleGuardar(false)}>FINALIZAR INVENTARIO</button>
       </>}
     </div>
   );
   return(
-    <div>
+    <div style={{backgroundColor:colores.fondo,color:colores.texto,minHeight:"100vh"}}>
       <Encabezado sede={sede}/>
-      <div style={{padding:"20px",fontFamily:"Arial"}}>
-        <button disabled={procesando} style={boton(volver,procesando)} onClick={()=>{if(confirmarSalir())navigate(esMonasterio?"/menu-monasterio":"/menu");}}>VOLVER AL MENÚ</button>
-        <h2 style={{textAlign:"center",color:"#5A2D16"}}>TOMA DE INVENTARIO</h2>
-        <div style={{maxWidth:"850px",margin:"0 auto 20px",padding:"20px",border:"1px solid #ccc",borderRadius:"8px",backgroundColor:"white"}}>
-          <h3 style={{textAlign:"center",marginTop:0}}>Seleccionar fecha y categoría</h3>
+      <div style={{width:"90%",margin:"0 auto",padding:"20px 0 40px"}}>
+        <h2 style={{textAlign:"center",color:"#000000",margin:"20px 0"}}>TOMA DE INVENTARIO</h2>
+        <div style={panel}>
           <div style={{display:"flex",gap:"12px",flexWrap:"wrap",alignItems:"center",justifyContent:"center"}}>
             <label>Fecha:</label>
             <input type="date" value={fecha} disabled={procesando} style={campo} onChange={e=>cambiarFiltro("fecha",e.target.value)}/>
-            <select value={categoria} disabled={procesando} style={{...campo,backgroundColor:fondo,minWidth:"220px"}} onChange={e=>cambiarFiltro("categoria",e.target.value)}>
+            <label>Categoría:</label>
+            <select value={categoria} disabled={procesando} style={{...campo,minWidth:"240px",maxWidth:"100%"}} onChange={e=>cambiarFiltro("categoria",e.target.value)}>
               <option value="">Seleccione categoría</option>
               {categorias.map(cat=><option key={cat._id} value={cat.codigo}>{cat.descripcion}</option>)}
             </select>
           </div>
-          <div style={{textAlign:"center",marginTop:"15px"}}>
-            <button disabled={procesando||!fecha||!categoria} style={boton(principal,procesando||!fecha||!categoria)} onClick={handleBuscar}>BUSCAR</button>
-            <button disabled={procesando} style={boton("#84868A",procesando)} onClick={handleBorrar}>LIMPIAR</button>
+          <div style={{textAlign:"center",marginTop:"12px"}}>
+            <button disabled={procesando||!fecha||!categoria} style={boton(colores.principal,procesando||!fecha||!categoria)} onClick={handleBuscar}>BUSCAR</button>
+            <button disabled={procesando} style={boton(colores.principal,procesando)} onClick={handleBorrar}>LIMPIAR</button>
+            <button disabled={procesando} style={boton(colores.volver,procesando)} onClick={volverMenu}>VOLVER AL MENÚ</button>
           </div>
-          {consultado&&(
-            <>
-              <div style={{backgroundColor:estadoActual.color,color:"white",padding:"12px",borderRadius:"6px",textAlign:"center",fontWeight:"bold",marginTop:"15px"}}>{estadoActual.texto}</div>
-              {fechaFinalizacion&&<p style={{textAlign:"center",fontSize:"13px"}}>Finalizado: {new Date(fechaFinalizacion).toLocaleString("es-VE",{timeZone:"America/Caracas"})}</p>}
-              <div style={{display:"flex",justifyContent:"space-around",flexWrap:"wrap",gap:"12px",backgroundColor:fondo,padding:"15px",marginTop:"15px",borderRadius:"8px",textAlign:"center"}}>
-                <div>PRODUCTOS<br/><strong style={{fontSize:"24px"}}>{productos.length}</strong></div>
-                <div>CONTADOS<br/><strong style={{fontSize:"24px",color:"#26734D"}}>{productos.length-pendientes}</strong></div>
-                <div>PENDIENTES<br/><strong style={{fontSize:"24px",color:pendientes?"#B91C1C":"#26734D"}}>{pendientes}</strong></div>
-              </div>
-              {productos.length>0&&<div style={{height:"10px",backgroundColor:"#ddd",borderRadius:"6px",marginTop:"10px",overflow:"hidden"}}>
-                <div style={{height:"100%",width:`${(productos.length-pendientes)*100/productos.length}%`,backgroundColor:principal}}/>
-              </div>}
-              <p style={{textAlign:"center",fontWeight:"bold",color:"#5A2D16"}}>{mensaje}</p>
-              {estado==="CERRADO"&&<p style={{textAlign:"center",color:"#B91C1C"}}>Este período está cerrado. No admite modificaciones.</p>}
-              {estado==="FINALIZADO"&&<p style={{textAlign:"center",color:"#26734D"}}>Conteo confirmado. Solo el administrador puede reabrirlo.</p>}
-              {estado==="PENDIENTE_REVISION"&&<p style={{textAlign:"center",color:"#D97706"}}>Toma anterior pendiente de confirmar. Revise los conteos antes de finalizar.</p>}
-              {inconsistencias>0&&<p style={{color:"#B91C1C",textAlign:"center"}}>Hay {inconsistencias} productos con existencias del sistema sin confirmar.</p>}
-              {!bloqueado&&<p style={{textAlign:"center",fontSize:"13px"}}>Si no hay existencia física, escriba 0. No deje la casilla vacía.</p>}
-              {botonesGuardado()}
-              {administrador&&estado==="FINALIZADO"&&<div style={{textAlign:"center"}}>
-                <button disabled={procesando} style={boton("#D97706",procesando)} onClick={handleReabrir}>REABRIR INVENTARIO</button>
-              </div>}
-            </>
-          )}
         </div>
-        <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(260px,1fr))",gap:"15px"}}>
-          {productos.map(p=>{
-            const registro=toma[p._id]||{};
-            const contado=cantidadValida(registro.stockFisico);
-            const diferencia=contado&&numeroValido(p.stockReal)?convertir(registro.stockFisico)-p.stockReal:null;
-            return(
-              <div key={p._id} style={{backgroundColor:fondo,border:contado?"1px solid #aaa":"2px solid #C62828",borderRadius:"8px",padding:"15px",textAlign:"center"}}>
-                {p.foto&&<img src={p.foto} alt={p.descripcion} style={{width:"100%",height:"120px",objectFit:"contain",borderRadius:"6px"}}/>}
-                <div style={{fontSize:"13px",color:"#5A2D16"}}>CÓDIGO: {p.codigo}</div>
-                <h4 style={{margin:"8px 0",minHeight:"32px"}}>{p.descripcion}</h4>
-                <div>Existencia del sistema: <strong>{formato(p.stockReal)}</strong></div>
-                <div style={{marginTop:"10px"}}>
-                  <label>Existencia física:</label>
-                  <input type="text" inputMode="decimal" disabled={bloqueado||procesando} value={registro.stockFisico??""} onChange={e=>{if(/^\d*(?:[.,]\d*)?$/.test(e.target.value))actualizarCampo(p._id,"stockFisico",e.target.value);}} placeholder="SIN CONTAR" style={{...campo,width:"85%",textAlign:"center",marginTop:"5px",fontSize:"18px",fontWeight:"bold",backgroundColor:contado?"white":"#FDE8E8",border:contado?"1px solid #aaa":"2px solid #C62828"}}/>
-                </div>
-                <div style={{margin:"10px 0",fontWeight:"bold",color:!contado?"#B91C1C":diferencia===0?"#26734D":"#8A4515"}}>
-                  {!contado?"SIN CONTAR":diferencia===null?"DIFERENCIA SIN CONFIRMAR":`Diferencia: ${formato(diferencia)}`}
-                </div>
-                <textarea disabled={bloqueado||procesando} value={registro.observacion||""} placeholder="Observaciones" onChange={e=>actualizarCampo(p._id,"observacion",e.target.value)} style={{...campo,width:"85%",minHeight:"45px",resize:"vertical"}}/>
-              </div>
-            );
-          })}
-        </div>
-        {productos.length>0&&!bloqueado&&<div style={{padding:"20px"}}>{botonesGuardado()}</div>}
-        {procesando&&<div style={{position:"fixed",bottom:0,left:0,width:"100%",padding:"10px",backgroundColor:"#84868A",color:"white",textAlign:"center",fontWeight:"bold",zIndex:999999}}>Procesando, por favor espere...</div>}
+        {consultado&&<>
+          <div style={panel}>
+            <h3 style={{textAlign:"center",color:estadoActual.color,margin:"0 0 15px"}}>{estadoActual.texto}</h3>
+            {fechaFinalizacion&&<p style={{textAlign:"center",fontSize:"13px"}}>Finalizado: {new Date(fechaFinalizacion).toLocaleString("es-VE",{timeZone:"America/Caracas"})}</p>}
+            <table style={{width:"100%",borderCollapse:"collapse"}}>
+              <thead>
+                <tr>
+                  <th style={th}>TOTAL PRODUCTOS</th>
+                  <th style={th}>CONTADOS</th>
+                  <th style={th}>PENDIENTES</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td style={{...td,fontSize:"22px",fontWeight:"bold"}}>{productos.length}</td>
+                  <td style={{...td,fontSize:"22px",fontWeight:"bold",color:"#26734D"}}>{productos.length-pendientes}</td>
+                  <td style={{...td,fontSize:"22px",fontWeight:"bold",color:pendientes?"#B91C1C":"#26734D"}}>{pendientes}</td>
+                </tr>
+              </tbody>
+            </table>
+            {productos.length>0&&<div style={{height:"8px",backgroundColor:"#DDDDDD",borderRadius:"4px",marginTop:"12px",overflow:"hidden"}}>
+              <div style={{height:"100%",width:`${(productos.length-pendientes)*100/productos.length}%`,backgroundColor:colores.principal}}/>
+            </div>}
+            <p style={{textAlign:"center",fontWeight:"bold"}}>{mensaje}</p>
+            {estado==="CERRADO"&&<p style={{textAlign:"center",color:"#B91C1C"}}>Este período está cerrado. No admite modificaciones.</p>}
+            {estado==="FINALIZADO"&&<p style={{textAlign:"center",color:"#26734D"}}>Conteo confirmado. Solo el administrador puede reabrirlo.</p>}
+            {estado==="PENDIENTE_REVISION"&&<p style={{textAlign:"center",color:"#D97706"}}>Toma anterior pendiente de confirmar. Revise los conteos antes de finalizar.</p>}
+            {inconsistencias>0&&<p style={{color:"#B91C1C",textAlign:"center"}}>Hay {inconsistencias} productos con existencias del sistema sin confirmar.</p>}
+            {!bloqueado&&<p style={{textAlign:"center",fontSize:"14px"}}>Si no hay existencia física, escriba <strong>0</strong>. No deje la casilla vacía.</p>}
+            {botonesGuardado()}
+            {administrador&&estado==="FINALIZADO"&&<div style={{textAlign:"center"}}>
+              <button disabled={procesando} style={boton(colores.principal,procesando)} onClick={handleReabrir}>REABRIR INVENTARIO</button>
+            </div>}
+          </div>
+          <h3 style={{textAlign:"center",color:"#000000"}}>PRODUCTOS DEL INVENTARIO</h3>
+          <div style={{overflowX:"auto"}}>
+            <table style={{width:"100%",borderCollapse:"collapse",fontSize:"14px",minWidth:"800px"}}>
+              <thead>
+                <tr>
+                  <th style={{...th,width:"7%"}}>Código</th>
+                  <th style={{...th,width:"8%"}}>Foto</th>
+                  <th style={{...th,width:"25%"}}>Producto</th>
+                  <th style={{...th,width:"8%"}}>Unidad</th>
+                  <th style={{...th,width:"10%"}}>Stock sistema</th>
+                  <th style={{...th,width:"12%"}}>Stock físico</th>
+                  <th style={{...th,width:"10%"}}>Diferencia</th>
+                  <th style={{...th,width:"20%"}}>Observaciones</th>
+                </tr>
+              </thead>
+              <tbody>
+                {productos.length===0&&<tr><td colSpan={8} style={td}>No hay productos para esta categoría.</td></tr>}
+                {productos.map(p=>{
+                  const registro=toma[p._id]||{};
+                  const contado=cantidadValida(registro.stockFisico);
+                  const diferencia=contado&&numeroValido(p.stockReal)?convertir(registro.stockFisico)-p.stockReal:null;
+                  return(
+                    <tr key={p._id} style={{backgroundColor:"#FFFFFF"}}>
+                      <td style={td}>{p.codigo}</td>
+                      <td style={td}>
+                        {p.foto?<img src={p.foto} alt={p.descripcion} loading="lazy" style={{width:"48px",height:"48px",objectFit:"contain",borderRadius:"4px"}}/>:<span style={{color:"#AAAAAA",fontSize:"12px"}}>Sin foto</span>}
+                      </td>
+                      <td style={{...td,textAlign:"left"}}>{p.descripcion}</td>
+                      <td style={td}>{p.medida||p.unidad||"—"}</td>
+                      <td style={{...td,fontWeight:"bold",color:numeroValido(p.stockReal)?"#000000":"#B91C1C"}}>{formato(p.stockReal)}</td>
+                      <td style={td}>
+                        <input type="text" inputMode="decimal" disabled={bloqueado||procesando} value={registro.stockFisico??""} onChange={e=>{if(/^\d*(?:[.,]\d*)?$/.test(e.target.value))actualizarCampo(p._id,"stockFisico",e.target.value);}} placeholder="SIN CONTAR" style={{...campo,width:"100%",textAlign:"center",fontWeight:"bold",backgroundColor:contado?"#FFFFFF":"#FDE8E8",border:contado?"1px solid #AAAAAA":"1px solid #B91C1C"}}/>
+                      </td>
+                      <td style={{...td,fontWeight:"bold",color:!contado?"#B91C1C":diferencia===0?"#26734D":"#B91C1C"}}>
+                        {!contado?"PENDIENTE":diferencia===null?"SIN CONFIRMAR":formato(diferencia)}
+                      </td>
+                      <td style={td}>
+                        <textarea disabled={bloqueado||procesando} value={registro.observacion||""} placeholder="Observaciones" onChange={e=>actualizarCampo(p._id,"observacion",e.target.value)} rows={2} style={{...campo,width:"100%",resize:"vertical",minHeight:"34px"}}/>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          {productos.length>0&&!bloqueado&&botonesGuardado()}
+        </>}
+        {procesando&&<div role="status" style={{position:"fixed",bottom:0,left:0,width:"100%",padding:"12px",boxSizing:"border-box",backgroundColor:colores.principal,color:"#FFFFFF",textAlign:"center",fontWeight:"bold",zIndex:999999}}>Procesando, por favor espere...</div>}
       </div>
     </div>
   );
