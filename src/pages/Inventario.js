@@ -1,629 +1,268 @@
+
 import Encabezado from "../components/Encabezado";
-import React, { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
-import {
-  obtenerInventario,
-  guardarInventario,
-  buscarInventarioGuardado,    
-  eliminarTomaInventario, 
-  crearEntrada, 
-  crearSalida
-} from "../services/ser_inventario";
-import { cargarCategorias } from "../services/categorias";
-import axios from "axios";
-import { manejarError } from "../utils/manejarError";
-import { registrarAccion } from "../utils/registrarAccion";
-import { API_URL } from "../config"; // ajusta la ruta según tu carpeta
-
-const Inventario = () => {
-  
-  const navigate = useNavigate();
-  const sede = localStorage.getItem("sede") || "TIENDITA";
-  const esMonasterio = sede === "MONASTERIO";
-  
-  // -------------------------
-  // ESTILOS
-  // -------------------------
-
-  const selectEstilo = {
-    width: "50%",
-    padding: "5px",
-    marginBottom: "10px",
-    borderRadius: "6px",
-    border: "1px solid #ccc",
-    backgroundColor: esMonasterio ? "#E8D1A5" : "#EDC5CD",
-    fontFamily: "Arial",
-    fontSize: "14px",
-    marginLeft: "20px"
-  };
-
-  const estiloBoton = {
-    width: "15%",
-    padding: "10px",
-    backgroundColor: esMonasterio ? "#E8D1A5" : "#F9CEAE",
-    color: esMonasterio ? "#33231A" : "white",
-    color: "white",
-    border: "1px solid #ccc",
-    borderRadius: "8px",
-    fontWeight: "900",
-    fontFamily: "Arial Black",
-    cursor: "pointer",
-    marginTop: "5px",
-    marginLeft: "5px"
-  };
-
-  const estiloBotonBorrar = {
-    width: "15%",
-    padding: "10px",
-    backgroundColor: "#84868a",
-    color: "white",
-    border: "1px solid #ccc",
-    borderRadius: "8px",
-    fontWeight: "900",
-    fontFamily: "Arial Black",
-    cursor: "pointer",
-    marginTop: "5px",
-    marginLeft: "5px"
-  };
-
-  const estiloBotonGuardar = {
-    width: "15%",
-    padding: "10px",
-    backgroundColor: esMonasterio ? "#B8862D" : "#84B09C",
-    color: "white",
-    border: "1px solid #ccc",
-    borderRadius: "8px",
-    fontWeight: "900",
-    fontFamily: "Arial Black",
-    cursor: "pointer",
-    marginTop: "5px",
-    marginLeft: "5px"
-  };
-
-  const estiloBotonVolver = {
-    width: "25%",
-    padding: "10px",
-    backgroundColor: esMonasterio ? "#5A2D16" : "#FC9E9B",
-    color: "white",
-    border: "1px solid #ccc",
-    borderRadius: "8px",
-    fontWeight: "900",
-    fontFamily: "Arial Black",
-    cursor: "pointer",
-    marginTop: "5px",
-    marginLeft: "5px"
-  };
-
-  const estiloBotonAjuste = (habilitado) => ({
-    padding: "8px 12px",
-    backgroundColor: habilitado ? "#CAD9FB" : "#aaa",
-    color: "white",
-    border: "1px solid #ccc",
-    borderRadius: "8px",
-    fontWeight: "bold",
-    cursor: habilitado ? "pointer" : "not-allowed",
-    marginTop: "10px"
-  });
-
-  // -------------------------
-  // ESTADOS
-  // -------------------------
-
-  const [toma, setToma] = useState({});
-  const [inventarioGuardado, setInventarioGuardado] = useState(false);
-  const [fecha, setFecha] = useState("");
-  const [productos, setProductos] = useState([]);
-  const [categoria, setCategoria] = useState("");
-  const [categorias, setCategorias] = useState([]);
-  const [tomas, setTomas] = useState({}); // { idProducto: cantidadFisica }  
-  const APIURL = `${API_URL}/api`;
-  const [procesando, setProcesando] = useState(false);
-  
-  const [formData, setFormData] = useState({
-    fecha: "",        // Fecha de la toma de inventario
-    productoId: "",   // Código o ID del producto
-    stockSistema: "", // Stock final del sistema en esa fecha
-    stockFisico: "",  // Toma física realizada
-    observacion: ""   //observaciones si hay diferencia
-    });
-
-  const rol = localStorage.getItem("rolUsuario")?.toUpperCase().trim();  
-
-  useEffect(() => {
-  async function cargar() {    
-    const data = await cargarCategorias();
-    setCategorias(data);
-  }
-  cargar();
-  }, []);
-
-const handleBuscar = async () => {
-  setProcesando(true);
-  await cargarInventario();
+import React,{useState,useEffect} from "react";
+import {useNavigate} from "react-router-dom";
+import {obtenerInventario,guardarInventario,buscarInventarioGuardado,consultarEstadoInventario,reabrirInventario} from "../services/ser_inventario";
+import {cargarCategorias} from "../services/categorias";
+import {manejarError} from "../utils/manejarError";
+import {registrarAccion} from "../utils/registrarAccion";
+const cantidadValida=valor=>valor!==null&&valor!==undefined&&/^(?:\d+(?:[.,]\d+)?|[.,]\d+)$/.test(String(valor).trim())&&Number.isFinite(Number(String(valor).replace(",",".")));
+const convertir=valor=>Number(String(valor).replace(",","."));
+const numeroValido=valor=>typeof valor==="number"&&Number.isFinite(valor);
+const formato=valor=>numeroValido(valor)?valor.toLocaleString("es-VE",{maximumFractionDigits:3}):"SIN CONFIRMAR";
+const estados={
+  NUEVO:{texto:"INVENTARIO NUEVO",color:"#84868A"},
+  PENDIENTE_REVISION:{texto:"PENDIENTE DE REVISIÓN",color:"#D97706"},
+  EN_PROCESO:{texto:"INVENTARIO EN PROCESO",color:"#CA8A04"},
+  FINALIZADO:{texto:"INVENTARIO FINALIZADO",color:"#26734D"},
+  CERRADO:{texto:"INVENTARIO CERRADO",color:"#B91C1C"}
 };
-
-const cargarInventario = async () => {
-  try {
-    const { fecha, categoria } = formData;
-    if (!fecha || !categoria) return;
-      // 1. Buscar inventario guardado
-      const guardado = await buscarInventarioGuardado(fecha, categoria, sede);
-    if (Array.isArray(guardado) && guardado.length > 0) {
-      setInventarioGuardado(true);
-      // ⭐ 1.1 Recalcular stockReal del sistema
-      const { productos } = await obtenerInventario(categoria, sede);
-      // ⭐ 1.2 Mezclar productos con la toma guardada
-      const productosConToma = productos.map(p => {
-        const item = guardado.find(g => g.productoId === p._id);
-
-        return {
-          ...p,
-          stockReal: p.stockReal, // ← recalculado del sistema
-          stockFisico:
-            item?.stockFisico === "" ||
-            item?.stockFisico === null ||
-            item?.stockFisico === undefined
-              ? ""
-              : String(item.stockFisico),
-          observacion: item?.observacion || ""
-        };
-      });
-      // ⭐ ORDENAR POR CÓDIGO NUMÉRICO
-      productosConToma.sort((a, b) => Number(a.codigo) - Number(b.codigo));
-      setProductos(productosConToma);
-      // ⭐ RECONSTRUIR TOMA
-      const nuevoToma = {};
-      guardado.forEach(item => {
-      nuevoToma[item.codigo] = {
-        stockFisico:
-          item.stockFisico === "" ||
-          item.stockFisico === null ||
-          item.stockFisico === undefined
-          ? ""
-          : String(item.stockFisico),
-          observacion: item.observacion ?? ""
-      };
-
-      });
-      setToma(nuevoToma);
-      registrarAccion(
-        "Cargó inventario GUARDADO del " + fecha + " / Categoría: " + categoria
-      );
-      return;
+const Inventario=()=>{
+  const navigate=useNavigate();
+  const sede=localStorage.getItem("sede")||"TIENDITA";
+  const rol=localStorage.getItem("rolUsuario")?.toUpperCase().trim();
+  const administrador=rol==="ADMINISTRADOR";
+  const esMonasterio=sede==="MONASTERIO";
+  const fondo=esMonasterio?"#E8D1A5":"#F9CEAE";
+  const principal=esMonasterio?"#B8862D":"#84B09C";
+  const volver=esMonasterio?"#5A2D16":"#FC9E9B";
+  const [fecha,setFecha]=useState("");
+  const [categoria,setCategoria]=useState("");
+  const [categorias,setCategorias]=useState([]);
+  const [productos,setProductos]=useState([]);
+  const [toma,setToma]=useState({});
+  const [procesando,setProcesando]=useState(false);
+  const [estado,setEstado]=useState("NUEVO");
+  const [consultado,setConsultado]=useState(false);
+  const [fechaFinalizacion,setFechaFinalizacion]=useState(null);
+  const [modificado,setModificado]=useState(false);
+  const [mensaje,setMensaje]=useState("");
+  const bloqueado=estado==="FINALIZADO"||estado==="CERRADO";
+  const pendientes=productos.filter(p=>!cantidadValida(toma[p._id]?.stockFisico)).length;
+  const inconsistencias=productos.filter(p=>!numeroValido(p.stockReal)).length;
+  const impedirGuardar=procesando||bloqueado||!productos.length||inconsistencias>0;
+  const impedirFinalizar=impedirGuardar||pendientes>0;
+  const estadoActual=estados[estado]||estados.PENDIENTE_REVISION;
+  const boton=(color,deshabilitado=false)=>({padding:"10px 16px",backgroundColor:deshabilitado?"#84868A":color,color:"white",border:"1px solid #ccc",borderRadius:"8px",fontWeight:"bold",cursor:deshabilitado?"not-allowed":"pointer",margin:"4px"});
+  const campo={padding:"8px",borderRadius:"6px",border:"1px solid #aaa",fontSize:"14px"};
+  useEffect(()=>{
+    async function cargar(){
+      try{
+        const data=await cargarCategorias();
+        setCategorias(Array.isArray(data)?data:[]);
+      }catch(error){manejarError(error);}
     }
-    // 3. Si NO existe → cargar inventario del sistema
-    const data = await obtenerInventario(categoria);
-    // ⭐ ORDENAR INVENTARIO DEL SISTEMA TAMBIÉN
-    const productosOrdenados = Array.isArray(data.productos)
-      ? data.productos.sort((a, b) => Number(a.codigo) - Number(b.codigo))
-      : [];
-    setProductos(productosOrdenados);
-    registrarAccion(
-      "Cargó inventario del sistema del " + fecha + " / Categoría: " + categoria      
-    );    
-  } catch (error) {
-    manejarError(error);
-    } finally {
-    setProcesando(false);
-    }    
-};
-
-
-  const handleBorrar = () => {
-  setFormData({
-    ...formData,
-    fecha: "",
-    categoria: "",
-    cantidadFisica: "",
-    productoId: ""
-  });
-  setProductos([]); // si quieres limpiar la lista
-  };
-
-  const handleGuardar = async () => {
+    cargar();
+  },[]);
+  useEffect(()=>{
+    const advertir=e=>{
+      if(modificado){e.preventDefault();e.returnValue="";}
+    };
+    window.addEventListener("beforeunload",advertir);
+    return()=>window.removeEventListener("beforeunload",advertir);
+  },[modificado]);
+  async function auditar(texto){
+    try{await registrarAccion(texto);}catch(error){console.error(error);}
+  }
+  function confirmarSalir(){
+    return !modificado||window.confirm("Hay cambios sin guardar. ¿Desea continuar?");
+  }
+  function limpiar(){
+    setProductos([]);
+    setToma({});
+    setEstado("NUEVO");
+    setConsultado(false);
+    setFechaFinalizacion(null);
+    setModificado(false);
+    setMensaje("");
+  }
+  function cambiarFiltro(nombre,valor){
+    if(!confirmarSalir())return;
+    limpiar();
+    if(nombre==="fecha")setFecha(valor);
+    else setCategoria(valor);
+  }
+  function handleBorrar(){
+    if(!confirmarSalir())return;
+    limpiar();
+    setFecha("");
+    setCategoria("");
+  }
+  async function handleBuscar(){
+    if(procesando)return;
+    if(!fecha||!categoria){alert("Seleccione fecha y categoría.");return;}
+    if(!confirmarSalir())return;
+    limpiar();
     setProcesando(true);
-  try {
-    const payload = {
-      fecha: formData.fecha,
-      sede:sede,
-      categoria: formData.categoria,
-      items: productos.map(producto => ({
-        productoId: producto._id,
-        stockReal: Number(producto.stockReal ?? producto.stock ?? 0),
-        stockFisico: 
-          toma[producto.codigo]?.stockFisico === ""  ||
-          toma[producto.codigo]?.stockFisico === undefined
-          ? ""
-          : Number(toma[producto.codigo]?.stockFisico),
-        observacion: toma[producto.codigo]?.observacion || ""
-      }))      
-    };    
-    const res = await guardarInventario(payload);
-    alert("Inventario guardado correctamente");
-    setInventarioGuardado(true);
-    registrarAccion(
-      "Guardó inventario del " + formData.fecha + " (" + productos.length + " productos)"
-    );
-  } catch (error) {
-    manejarError(error);
-  }
-  setProcesando(false);
-};
-
-
-  function handleToma(idProducto, valor) {
-  setTomas((prev) => ({
-    ...prev,
-    [idProducto]: valor
-  }));
-  }
-
-  function actualizarCampo(codigo, campo, valor) {
-    setToma(prev => ({
-      ...prev,
-      [codigo]: {
-        ...prev[codigo],
-        [campo]: valor
+    try{
+      const info=await consultarEstadoInventario(fecha,categoria,sede);
+      const registros=await buscarInventarioGuardado(fecha,categoria,sede);
+      const data=await obtenerInventario(categoria,sede,fecha);
+      const mapa=new Map();
+      for(const r of registros){
+        const id=String(r.productoId);
+        if(mapa.has(id))throw new Error("Existen registros duplicados en esta toma. Requiere revisión.");
+        mapa.set(id,r);
       }
-    }));
-    registrarAccion("Modificó toma física del producto " + codigo);
-  }
-
-  function activarEdicion(codigo) {
-    setToma(prev => ({
-      ...prev,
-      [codigo]: {
-        ...prev[codigo],
-        editando: true
+      const ids=new Set(data.productos.map(p=>String(p._id)));
+      const fueraCatalogo=registros.filter(r=>!ids.has(String(r.productoId)));
+      const soloConsulta=info.estado==="FINALIZADO"||info.estado==="CERRADO";
+      if(fueraCatalogo.length&&!soloConsulta)throw new Error("La toma contiene productos que no coinciden con el catálogo actual. Requiere revisión.");
+      let lista=data.productos.map(p=>{
+        const anterior=mapa.get(String(p._id));
+        return {...p,stockReal:anterior?anterior.stockReal:p.stockReal};
+      });
+      if(soloConsulta&&registros.length){
+        lista=lista.filter(p=>mapa.has(String(p._id)));
+        for(const r of fueraCatalogo){
+          lista.push({_id:String(r.productoId),codigo:r.codigo||r.productoId,descripcion:r.descripcion||"Producto histórico",foto:r.foto,stockReal:r.stockReal});
+        }
       }
-    }));
+      lista.sort((a,b)=>String(a.codigo).localeCompare(String(b.codigo),"es",{numeric:true}));
+      const nuevaToma={};
+      for(const p of lista){
+        const r=mapa.get(String(p._id));
+        nuevaToma[p._id]={stockFisico:r?.stockFisico==null?"":String(r.stockFisico),observacion:r?.observacion||""};
+      }
+      setProductos(lista);
+      setToma(nuevaToma);
+      setEstado(info.estado);
+      setFechaFinalizacion(info.fechaFinalizacion||null);
+      setConsultado(true);
+      setMensaje(info.motivo||(registros.length?"Inventario guardado recuperado.":"No existe una toma guardada."));
+      await auditar(`Consultó inventario ${sede} ${fecha} / ${categoria}`);
+    }catch(error){
+      manejarError(error);
+    }finally{setProcesando(false);}
   }
- 
-  async function guardarToma(producto) {
-  const codigo = producto.codigo;     
-  const productoId = producto._id;    
-  const registro = toma[codigo] ?? {}; 
-
-  // ✔ stockFisico siempre será un número válido
-  const stockFisico =
-    registro.stockFisico === "" || registro.stockFisico == null
-      ? 0
-      : Number(registro.stockFisico);    
-  const payload = {
-    fecha: formData.fecha,    // ← viene del scope superior
-    sede: sede,
-    categoria: formData.categoria,
-    items: productos.map(p => ({
-      productoId: p._id,
-      stockReal: p.stockReal,
-      stockFisico: toma[p.codigo]?.stockFisico ?? "",
-      observacion: toma[p.codigo]?.observacion ?? ""
-    }))
-  };
-  console.log("PAYLOAD INVENTARIO:", payload); // 👈 AÑADE ESTO
-  await guardarInventario(payload);
-}
-  async function editarToma(codigo) {
-    const id = toma[codigo].id;
-
-    const formData = {
-      stockFisico: toma[codigo].stockFisico === "" ? "" : Number(toma[codigo].stockFisico),
-      observacion: toma[codigo].observacion
-    };
-  //  const res = await editarTomaInventario(id, formData);
-    //if (res.ok) cargarInventario();
+  function actualizarCampo(id,nombre,valor){
+    if(bloqueado||procesando)return;
+    setToma(prev=>({...prev,[id]:{...prev[id],[nombre]:valor}}));
+    setModificado(true);
+    setMensaje("Cambios pendientes de guardar.");
   }
-  async function eliminarToma(codigo) {
-    const id = toma[codigo].id;
-    await eliminarTomaInventario(id);
-    //cargarInventario();
+  async function handleGuardar(parcial){
+    if(impedirGuardar)return;
+    if(!parcial&&pendientes){alert(`Faltan ${pendientes} productos por contar. Registre 0 cuando no haya existencia.`);return;}
+    if(!parcial&&!window.confirm("¿Confirma que ha contado todos los productos? Una vez finalizado, solamente el administrador podrá reabrir este inventario."))return;
+    setProcesando(true);
+    try{
+      const items=productos.map(p=>({
+        productoId:p._id,
+        stockReal:p.stockReal,
+        stockFisico:cantidadValida(toma[p._id]?.stockFisico)?convertir(toma[p._id].stockFisico):"",
+        observacion:toma[p._id]?.observacion||""
+      }));
+      const resultado=await guardarInventario({fecha,categoria,sede,parcial,items});
+      setEstado(resultado.estado||(parcial?"EN_PROCESO":"FINALIZADO"));
+      setFechaFinalizacion(resultado.fechaFinalizacion||null);
+      setModificado(false);
+      setMensaje(resultado.mensaje);
+      alert(resultado.mensaje);
+      await auditar(`${parcial?"Guardó avance":"Finalizó inventario"} ${sede} ${fecha} / ${categoria}`);
+    }catch(error){
+      manejarError(error);
+    }finally{setProcesando(false);}
   }
- async function registrarAjuste(producto) {
-  setProcesando(true);
-
-  const productoId = producto._id;
-  const codigo = producto.codigo;
-
-  // Usar _id como clave, no codigo
-  const registro = toma[productoId] ?? {};
-
-  const stockSistema = Number(producto.stockReal ?? 0);
-  const stockFisico =
-    registro.stockFisico === "" || registro.stockFisico == null
-      ? 0
-      : Number(registro.stockFisico);
-
-  const diferencia = stockFisico - stockSistema;
-
-  if (diferencia === 0) {
-    alert("No hay diferencia para ajustar.");
-    setProcesando(false);
-    return;
+  async function handleReabrir(){
+    if(!administrador||estado!=="FINALIZADO"||procesando)return;
+    if(!window.confirm("¿Desea reabrir este inventario? Se permitirá modificar nuevamente el conteo físico."))return;
+    setProcesando(true);
+    try{
+      const resultado=await reabrirInventario(fecha,categoria,sede);
+      setEstado(resultado.estado);
+      setFechaFinalizacion(null);
+      setMensaje("Inventario reabierto. Consulte nuevamente antes de modificar.");
+      setProductos([]);
+      setToma({});
+      setConsultado(false);
+      setModificado(false);
+      alert(resultado.mensaje+" Presione BUSCAR nuevamente.");
+      await auditar(`Reabrió inventario ${sede} ${fecha} / ${categoria}`);
+    }catch(error){
+      manejarError(error);
+    }finally{setProcesando(false);}
   }
-
-  try {
-    // Guardar toma solo una vez
-    if (!inventarioGuardado) {
-      await handleGuardar();
-      setInventarioGuardado(true);
-    }
-
-    const data = {
-      fecha: formData.fecha,      
-      productoId,
-      cantidad: Math.abs(diferencia),
-      observacion: "AJUSTE",
-      sede
-    };
-
-    if (diferencia < 0) {
-      await crearSalida(data);
-    } else {
-      await crearEntrada(data);
-    }
-
-    // Obtener stock real actualizado
-    const resp = await fetch(
-      `${APIURL}/inventario/stock-real/${codigo}?sede=${encodeURIComponent(sede)}`
-    );
-    const info = await resp.json();
-
-    // Actualizar estado correctamente
-    setProductos(prev =>
-      prev.map(p =>
-        p._id === productoId ? { ...p, stockReal: info.stockReal } : p
-      )
-    );
-
-    // Guardar toma SIN timeout
-    await guardarToma(producto);
-
-    alert("Ajuste realizado correctamente.");
-  } catch (error) {
-    console.error("Error registrando ajuste:", error);
-    alert("Error registrando el ajuste.");
-  } finally {
-    setProcesando(false);
-  }
-}
-
- 
-  // -------------------------
-  // RETURN
-  // -------------------------
-
-  return (  
-  <div>    
-    {procesando && (
-    <div style={{
-      background: "#84868A",
-      color: "white",
-      padding: "8px",
-      textAlign: "center",
-      fontWeight: "bold",
-      position: "fixed",
-      bottom: 0,
-      left: 0,
-      width: "100%",
-      zIndex: 999999
-    }}>
-      Procesando, por favor espere...
+  const botonesGuardado=()=>(
+    <div style={{textAlign:"center"}}>
+      {!bloqueado&&<>
+        <button disabled={impedirGuardar} style={boton(principal,impedirGuardar)} onClick={()=>handleGuardar(true)}>GUARDAR AVANCE</button>
+        <button disabled={impedirFinalizar} style={boton("#5A2D16",impedirFinalizar)} onClick={()=>handleGuardar(false)}>FINALIZAR INVENTARIO</button>
+      </>}
     </div>
-  )}
-
-    <Encabezado sede={sede} />
-
-    <div style={{ padding: "20px" }}>
-      <h2 style={{ textAlign: "center", marginBottom: "20px", fontWeight: "bold" }}>
-        Toma de Inventario
-      </h2>
-
-      {/* SELECCIÓN DE CATEGORÍA y FECHA*/}
-      <div
-        style={{
-          width: "650px",
-          margin: "0 auto 20px auto",
-          padding: "20px",
-          border: "1px solid #ccc",
-          borderRadius: "8px",
-          backgroundColor: "white",
-          boxShadow: "0 2px 4px rgba(0,0,0,0.1)"
-        }}
-      >
-        <h3 style={{ textAlign: "center", marginBottom: "15px", fontWeight: "bold" }}>
-          Seleccionar Categoría
-        </h3>
-
-        <div style={{ textAlign: "left" }}>
-            <label>Fecha del Inventario:</label>
-            <input
-              type="date"
-              name="fecha"
-              value={formData.fecha}
-              style={{ width: "20%", marginBottom: "10px", padding: "5px", marginLeft: "20px" }}
-              onChange={(e) =>
-                setFormData({
-                ...formData,
-                fecha: e.target.value
-                })
-                }
-            />
-            <select
-              name="categoria"
-              value={formData.categoria}
-              onChange={(e) =>
-                setFormData({
-                ...formData,
-                categoria: e.target.value
-                })
-              }
-              style={selectEstilo}
-            >
+  );
+  return(
+    <div>
+      <Encabezado sede={sede}/>
+      <div style={{padding:"20px",fontFamily:"Arial"}}>
+        <button disabled={procesando} style={boton(volver,procesando)} onClick={()=>{if(confirmarSalir())navigate(esMonasterio?"/menu-monasterio":"/menu");}}>VOLVER AL MENÚ</button>
+        <h2 style={{textAlign:"center",color:"#5A2D16"}}>TOMA DE INVENTARIO</h2>
+        <div style={{maxWidth:"850px",margin:"0 auto 20px",padding:"20px",border:"1px solid #ccc",borderRadius:"8px",backgroundColor:"white"}}>
+          <h3 style={{textAlign:"center",marginTop:0}}>Seleccionar fecha y categoría</h3>
+          <div style={{display:"flex",gap:"12px",flexWrap:"wrap",alignItems:"center",justifyContent:"center"}}>
+            <label>Fecha:</label>
+            <input type="date" value={fecha} disabled={procesando} style={campo} onChange={e=>cambiarFiltro("fecha",e.target.value)}/>
+            <select value={categoria} disabled={procesando} style={{...campo,backgroundColor:fondo,minWidth:"220px"}} onChange={e=>cambiarFiltro("categoria",e.target.value)}>
               <option value="">Seleccione categoría</option>
-              {categorias.map((cat) => (
-              <option key={cat._id} value={cat.codigo}>
-                {cat.descripcion}
-              </option>
-              ))}
-            </select>            
-        </div>
-        {/* BOTÓN BUSCAR */}
-        <div style={{ textAlign: "center", marginTop: "20px" }}>
-          <button
-            type="button"
-            onClick={handleBuscar} // tu función para cargar inventario
-            style={estiloBoton}
-          >
-            Buscar
-          </button>
-
-          {/* BOTÓN GUARDAR */}
-          <button
-            type="button"
-            onClick={handleGuardar} // tu función para limpiar filtros
-            style={estiloBotonGuardar}
-          >
-            Guardar
-          </button>
-          {/* BOTÓN BORRAR */}
-          <button
-            type="button"
-            onClick={handleBorrar} // tu función para limpiar filtros
-            style={estiloBotonBorrar}
-          >
-            Borrar
-          </button>
-          {/* BOTÓN VOLVER */}  
-          <button onClick={() => navigate(esMonasterio ? "/menu-monasterio" : "/menu")} style={estiloBotonVolver}>
-            MENÚ PRINCIPAL
-          </button>
-        </div> 
-      </div>
-
-      {/* LISTA DE PRODUCTOS */}      
-      <div
-        style={{
-          display: "flex",
-          flexWrap: "wrap",
-          gap: "20px",
-          justifyContent: "center"
-          }}
-        >
-        {formData.categoria && productos.map((producto) => {          
-          const stockSistema = producto.stockReal === "" || producto.stockReal === undefined
-            ? 0
-            : parseFloat(producto.stockReal);
-          const valorToma = toma[producto.codigo]?.stockFisico;
-          // Para el cálculo, si está vacío usar 0, pero sin alterar el valor real
-          const tomaParaCalculo =
-            valorToma === "" || valorToma === undefined
-            ? 0
-            : parseFloat(valorToma);            
-          const diferencia = tomaParaCalculo - stockSistema; // ej: -5.04 + 0.56 = -4.48            
-
-          return (          
-            <div
-              key={producto._id}
-              style={{
-                width: "270px",
-                margin: "0 auto 20px auto",
-                padding: "5px",
-                border: "1px solid #ccc",
-                borderRadius: "8px",
-                backgroundColor: "#fafafa",                
-              }}            
-            >
-              <div style={{ display: "flex", gap: "20px", textAlign: "center" }}>
-                <img
-                  src={producto.foto}
-                  alt="Foto"
-                  style={{
-                    width: "120px",
-                    height: "120px",
-                    objectFit: "cover",
-                    borderRadius: "8px",                    
-                  }}
-                />
+              {categorias.map(cat=><option key={cat._id} value={cat.codigo}>{cat.descripcion}</option>)}
+            </select>
+          </div>
+          <div style={{textAlign:"center",marginTop:"15px"}}>
+            <button disabled={procesando||!fecha||!categoria} style={boton(principal,procesando||!fecha||!categoria)} onClick={handleBuscar}>BUSCAR</button>
+            <button disabled={procesando} style={boton("#84868A",procesando)} onClick={handleBorrar}>LIMPIAR</button>
+          </div>
+          {consultado&&(
+            <>
+              <div style={{backgroundColor:estadoActual.color,color:"white",padding:"12px",borderRadius:"6px",textAlign:"center",fontWeight:"bold",marginTop:"15px"}}>{estadoActual.texto}</div>
+              {fechaFinalizacion&&<p style={{textAlign:"center",fontSize:"13px"}}>Finalizado: {new Date(fechaFinalizacion).toLocaleString("es-VE",{timeZone:"America/Caracas"})}</p>}
+              <div style={{display:"flex",justifyContent:"space-around",flexWrap:"wrap",gap:"12px",backgroundColor:fondo,padding:"15px",marginTop:"15px",borderRadius:"8px",textAlign:"center"}}>
+                <div>PRODUCTOS<br/><strong style={{fontSize:"24px"}}>{productos.length}</strong></div>
+                <div>CONTADOS<br/><strong style={{fontSize:"24px",color:"#26734D"}}>{productos.length-pendientes}</strong></div>
+                <div>PENDIENTES<br/><strong style={{fontSize:"24px",color:pendientes?"#B91C1C":"#26734D"}}>{pendientes}</strong></div>
               </div>
-              <div style={{ flex: 1 }}>
-                <p><strong>Código:</strong> {producto.codigo}</p>
-                <p><strong>Producto:</strong> {producto.descripcion}</p>
-                <p><strong>Stock final (sistema):</strong> {Number(producto.stockReal).toFixed(2)}</p>
-                <label><strong>Toma física: </strong></label>
-                <input
-                  type="text"
-                  style={{
-                    width: "50%",
-                    padding: "5px",
-                    marginBottom: "10px",
-                    borderRadius: "6px",
-                    border: "1px solid #ccc"
-                  }}
-                  step="0.10"
-                  value={toma[producto.codigo]?.stockFisico ?? ""}
-                  onChange={(e) => {
-                    const v=e.target.value;
-                    //permitir vacío
-                    if (v === "") {
-                      actualizarCampo(producto.codigo, "stockFisico", "");
-                      return;
-                    }
-                    // ⭐ permitir solo números con decimales (regex)
-                    if (/^\d*\.?\d*$/.test(v)) {
-                      actualizarCampo(producto.codigo, "stockFisico", v);
-                      }
-                    }}
-                  />                
-
-                <label><strong>Observación: </strong></label>
-                <input
-                  type="text"
-                  value={toma[producto.codigo]?.observacion ?? ""}
-                  onChange={(e) =>
-                  actualizarCampo(
-                  producto.codigo,
-                  "observacion",
-                  e.target.value.toUpperCase()
-                  )
-                  }
-                  style={{
-                    width: "50%",
-                    padding: "5px",
-                    marginBottom: "10px",
-                    borderRadius: "6px",
-                    border: "1px solid #ccc"
-                  }}
-                />
-
-              <p>
-                <strong>Diferencia:</strong>{" "}
-                <span style={{
-                  color:
-                  diferencia === 0
-                  ? "green"
-                  : diferencia > 0
-                  ? "blue"
-                  : "red"
-                  }}>
-                  {diferencia.toFixed(2)}
-                </span>
-              </p>
-
-              <button
-                style={estiloBotonAjuste(rol === "ADMINISTRADOR")}
-                enabled={rol === "ADMINISTRADOR"}
-                onClick={() => registrarAjuste(producto)}
-              >
-                Registrar Ajuste
-              </button>
-            </div>
-     
-            </div>            
-          );
-        })}
-      </div>                   
-    </div>    
-  </div>    
+              {productos.length>0&&<div style={{height:"10px",backgroundColor:"#ddd",borderRadius:"6px",marginTop:"10px",overflow:"hidden"}}>
+                <div style={{height:"100%",width:`${(productos.length-pendientes)*100/productos.length}%`,backgroundColor:principal}}/>
+              </div>}
+              <p style={{textAlign:"center",fontWeight:"bold",color:"#5A2D16"}}>{mensaje}</p>
+              {estado==="CERRADO"&&<p style={{textAlign:"center",color:"#B91C1C"}}>Este período está cerrado. No admite modificaciones.</p>}
+              {estado==="FINALIZADO"&&<p style={{textAlign:"center",color:"#26734D"}}>Conteo confirmado. Solo el administrador puede reabrirlo.</p>}
+              {estado==="PENDIENTE_REVISION"&&<p style={{textAlign:"center",color:"#D97706"}}>Toma anterior pendiente de confirmar. Revise los conteos antes de finalizar.</p>}
+              {inconsistencias>0&&<p style={{color:"#B91C1C",textAlign:"center"}}>Hay {inconsistencias} productos con existencias del sistema sin confirmar.</p>}
+              {!bloqueado&&<p style={{textAlign:"center",fontSize:"13px"}}>Si no hay existencia física, escriba 0. No deje la casilla vacía.</p>}
+              {botonesGuardado()}
+              {administrador&&estado==="FINALIZADO"&&<div style={{textAlign:"center"}}>
+                <button disabled={procesando} style={boton("#D97706",procesando)} onClick={handleReabrir}>REABRIR INVENTARIO</button>
+              </div>}
+            </>
+          )}
+        </div>
+        <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(260px,1fr))",gap:"15px"}}>
+          {productos.map(p=>{
+            const registro=toma[p._id]||{};
+            const contado=cantidadValida(registro.stockFisico);
+            const diferencia=contado&&numeroValido(p.stockReal)?convertir(registro.stockFisico)-p.stockReal:null;
+            return(
+              <div key={p._id} style={{backgroundColor:fondo,border:contado?"1px solid #aaa":"2px solid #C62828",borderRadius:"8px",padding:"15px",textAlign:"center"}}>
+                {p.foto&&<img src={p.foto} alt={p.descripcion} style={{width:"100%",height:"120px",objectFit:"contain",borderRadius:"6px"}}/>}
+                <div style={{fontSize:"13px",color:"#5A2D16"}}>CÓDIGO: {p.codigo}</div>
+                <h4 style={{margin:"8px 0",minHeight:"32px"}}>{p.descripcion}</h4>
+                <div>Existencia del sistema: <strong>{formato(p.stockReal)}</strong></div>
+                <div style={{marginTop:"10px"}}>
+                  <label>Existencia física:</label>
+                  <input type="text" inputMode="decimal" disabled={bloqueado||procesando} value={registro.stockFisico??""} onChange={e=>{if(/^\d*(?:[.,]\d*)?$/.test(e.target.value))actualizarCampo(p._id,"stockFisico",e.target.value);}} placeholder="SIN CONTAR" style={{...campo,width:"85%",textAlign:"center",marginTop:"5px",fontSize:"18px",fontWeight:"bold",backgroundColor:contado?"white":"#FDE8E8",border:contado?"1px solid #aaa":"2px solid #C62828"}}/>
+                </div>
+                <div style={{margin:"10px 0",fontWeight:"bold",color:!contado?"#B91C1C":diferencia===0?"#26734D":"#8A4515"}}>
+                  {!contado?"SIN CONTAR":diferencia===null?"DIFERENCIA SIN CONFIRMAR":`Diferencia: ${formato(diferencia)}`}
+                </div>
+                <textarea disabled={bloqueado||procesando} value={registro.observacion||""} placeholder="Observaciones" onChange={e=>actualizarCampo(p._id,"observacion",e.target.value)} style={{...campo,width:"85%",minHeight:"45px",resize:"vertical"}}/>
+              </div>
+            );
+          })}
+        </div>
+        {productos.length>0&&!bloqueado&&<div style={{padding:"20px"}}>{botonesGuardado()}</div>}
+        {procesando&&<div style={{position:"fixed",bottom:0,left:0,width:"100%",padding:"10px",backgroundColor:"#84868A",color:"white",textAlign:"center",fontWeight:"bold",zIndex:999999}}>Procesando, por favor espere...</div>}
+      </div>
+    </div>
   );
 };
 export default Inventario;
