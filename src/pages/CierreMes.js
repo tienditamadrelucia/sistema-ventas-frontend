@@ -51,6 +51,8 @@ export default function CierreMes(){
     finally{setProcesando(false);}
   };
   const detalles=vista?.cierre?.detalles||vista?.detalles||[];
+  const pendientes=detalles.filter(f=>f.baseConfirmada===false);
+  const pendientesConMovimiento=pendientes.filter(f=>f.entradas!==0||f.salidas!==0||f.ventasContado!==0||f.ventasCredito!==0);
   const formato=n=>n===null||n===undefined?"PENDIENTE":Number(n).toLocaleString("es-VE",{maximumFractionDigits:3});
   return(
     <div style={{padding:"20px",fontFamily:"Arial"}}>
@@ -79,6 +81,8 @@ export default function CierreMes(){
           {vista.observaciones?.map((o,i)=><p key={i} style={{color:"#B42318"}}>{o}</p>)}
           {vista.incidencias?.map((o,i)=><p key={i} style={{color:"#B42318"}}>{o.codigo?`Producto ${o.codigo}: `:""}{o.motivo}</p>)}
           <div style={{overflowX:"auto"}}>
+            <p>Sin apertura y sin movimientos: {pendientes.length-pendientesConMovimiento.length}</p>
+            <p>Sin apertura y con movimientos: {pendientesConMovimiento.length}</p>
             <table style={{width:"100%",borderCollapse:"collapse",fontSize:"12px"}}>
               <thead style={{backgroundColor:colorTabla}}>
                 <tr>{["Código","Producto","Inicial","Entradas","Salidas","Ventas","Créditos","Final"].map(t=><th key={t} style={celda}>{t}</th>)}</tr>
