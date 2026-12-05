@@ -306,7 +306,7 @@ const Inventario=()=>{
           </div>
           {productos.length>0&&!bloqueado&&botonesGuardado()}
         </>}
-        {procesando&&<div role="status" style={{position:"fixed",bottom:0,left:0,width:"100%",padding:"12px",boxSizing:"border-box",backgroundColor:colores.principal,color:"#FFFFFF",textAlign:"center",fontWeight:"bold",zIndex:999999}}>Procesando, por favor espere...</div>}
+        {procesando&&<div role="status" style={{position:"fixed",bottom:0,left:0,width:"100%",padding:"12px",boxSizing:"border-box",backgroundColor:"#84868A",color:"#FFFFFF",textAlign:"center",fontWeight:"bold",zIndex:999999}}>Procesando, por favor espere...</div>}
       </div>
     </div>
   );
