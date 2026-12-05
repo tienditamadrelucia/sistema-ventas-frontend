@@ -1,4 +1,3 @@
-
 import Encabezado from "../components/Encabezado";
 import React,{useState,useEffect} from "react";
 import {useNavigate} from "react-router-dom";
@@ -47,6 +46,8 @@ const Inventario=()=>{
   const bloqueado=estado==="FINALIZADO"||estado==="CERRADO";
   const pendientes=productos.filter(p=>!cantidadValida(toma[p._id]?.stockFisico)).length;
   const inconsistencias=productos.filter(p=>!numeroValido(p.stockReal)).length;
+  const permiteConfirmarCeros=administrador&&sede==="TIENDITA"&&fecha==="2026-12-01"&&consultado&&["PENDIENTE_REVISION","EN_PROCESO"].includes(estado);
+  const cerosPendientes=permiteConfirmarCeros?productos.filter(p=>p.ceroHistorico&&String(toma[p._id]?.stockFisico??"").trim()===""):[];
   const impedirGuardar=procesando||bloqueado||!productos.length||inconsistencias>0;
   const impedirFinalizar=impedirGuardar||pendientes>0;
   const estadoActual=estados[estado]||estados.PENDIENTE_REVISION;
@@ -126,7 +127,7 @@ const Inventario=()=>{
       if(fueraCatalogo.length&&!soloConsulta)throw new Error("La toma contiene productos que no coinciden con el catálogo actual. Requiere revisión.");
       let lista=data.productos.map(p=>{
         const anterior=mapa.get(String(p._id));
-        return {...p,stockReal:anterior?anterior.stockReal:p.stockReal};
+        return {...p,stockReal:anterior?anterior.stockReal:p.stockReal,ceroHistorico:!!anterior&&anterior.stockReal===0&&String(anterior.stockFisico??"").trim()===""};
       });
       if(soloConsulta&&registros.length){
         lista=lista.filter(p=>mapa.has(String(p._id)));
@@ -155,6 +156,20 @@ const Inventario=()=>{
     setToma(prev=>({...prev,[id]:{...prev[id],[nombre]:valor}}));
     setModificado(true);
     setMensaje("Cambios pendientes de guardar.");
+  }
+  function confirmarCeros(){
+    if(procesando||bloqueado||!permiteConfirmarCeros||!cerosPendientes.length)return;
+    const total=cerosPendientes.length;
+    if(!window.confirm(`¿Confirma que estos ${total} productos de la toma del 01/12/2026 no tenían existencia física? Los cambios quedarán pendientes de guardar.`))return;
+    setToma(prev=>{
+      const siguiente={...prev};
+      for(const p of cerosPendientes){
+        if(String(prev[p._id]?.stockFisico??"").trim()==="")siguiente[p._id]={...prev[p._id],stockFisico:"0"};
+      }
+      return siguiente;
+    });
+    setModificado(true);
+    setMensaje(`${total} existencias en cero confirmadas en pantalla. Revise y guarde los cambios.`);
   }
   async function handleGuardar(parcial){
     if(impedirGuardar)return;
@@ -254,6 +269,9 @@ const Inventario=()=>{
             {estado==="PENDIENTE_REVISION"&&<p style={{textAlign:"center",color:"#D97706"}}>Toma anterior pendiente de confirmar. Revise los conteos antes de finalizar.</p>}
             {inconsistencias>0&&<p style={{color:"#B91C1C",textAlign:"center"}}>Hay {inconsistencias} productos con existencias del sistema sin confirmar.</p>}
             {!bloqueado&&<p style={{textAlign:"center",fontSize:"14px"}}>Si no hay existencia física, escriba <strong>0</strong>. No deje la casilla vacía.</p>}
+            {permiteConfirmarCeros&&<div style={{textAlign:"center"}}>
+              <button disabled={procesando||!cerosPendientes.length} style={boton(colores.principal,procesando||!cerosPendientes.length)} onClick={confirmarCeros}>CONFIRMAR EXISTENCIAS EN CERO ({cerosPendientes.length})</button>
+            </div>}
             {botonesGuardado()}
             {administrador&&estado==="FINALIZADO"&&<div style={{textAlign:"center"}}>
               <button disabled={procesando} style={boton(colores.principal,procesando)} onClick={handleReabrir}>REABRIR INVENTARIO</button>
