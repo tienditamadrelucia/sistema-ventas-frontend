@@ -37,6 +37,7 @@ function fechaActualVenezuela() {
 }
 
 export default function RegistrarPedido({ sede = "TIENDITA" }) {
+  const navigate=useNavigate();
   const location=useLocation();
   const pedidoId=location.state?.pedidoId;
   const [formulario, setFormulario] = useState(formularioInicial);
