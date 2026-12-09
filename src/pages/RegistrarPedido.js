@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import {useNavigate,useLocation} from "react-router-dom";
 import Encabezado from "../components/Encabezado";
 import { buscarClientesPedidos } from "../services/clientes";
 import {
@@ -37,7 +37,8 @@ function fechaActualVenezuela() {
 }
 
 export default function RegistrarPedido({ sede = "TIENDITA" }) {
-  const navigate = useNavigate();
+  const location=useLocation();
+  const pedidoId=location.state?.pedidoId;
   const [formulario, setFormulario] = useState(formularioInicial);
   const [modoCliente, setModoCliente] = useState("REGISTRADO");
   const [buscarCliente, setBuscarCliente] = useState("");
@@ -58,6 +59,42 @@ export default function RegistrarPedido({ sede = "TIENDITA" }) {
   const enviado = Boolean(pedidoGuardado && pedidoGuardado.estado !== "SIN_ENVIAR");
   const bloqueado = procesando || enviado || buscandoClientes;
   const admiteFotos = articulos.some(a => CATEGORIAS_FOTOS.includes(a.categoria));
+
+  useEffect(()=>{
+  if(!pedidoId)return;
+  let vigente=true;
+  setProcesando(true);
+  setError("");
+  consultarPedido(pedidoId,sede).then(({pedido:p})=>{
+    if(!vigente)return;
+    if((p.sedeOrigen||"TIENDITA")!==sede||p.estado!=="SIN_ENVIAR"){
+      throw new Error("Este pedido no se puede modificar desde esta sede.");
+    }
+    const fecha=new Date(p.fechaEntrega);
+    setFormulario({
+      ...formularioInicial(),
+      clienteId:p.clienteId||null,
+      cliente:p.cliente||"",
+      telefono:p.telefono||"",
+      fechaEntrega:new Intl.DateTimeFormat("en-CA",{timeZone:"America/Caracas",year:"numeric",month:"2-digit",day:"2-digit"}).format(fecha),
+      horaEntrega:new Intl.DateTimeFormat("en-GB",{timeZone:"America/Caracas",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(fecha),
+      lugarEntrega:p.lugarEntrega||"SAN CRISTÓBAL",
+      observaciones:p.observaciones||""
+    });
+    setModoCliente(p.clienteId?"REGISTRADO":"OCASIONAL");
+    setArticulos((p.articulos||[]).map(a=>({...articuloInicial(),...a,fotografias:a.fotografias||[]})));
+    setFotografias(p.fotografias||[]);
+    setPedidoGuardado(p);
+  }).catch(err=>{
+    if(vigente){
+      alert(err.message);
+      navigate(sede==="MONASTERIO"?"/pedidos-monasterio":"/pedidos-tiendita",{replace:true});
+    }
+  }).finally(()=>{
+    if(vigente)setProcesando(false);
+  });
+  return()=>{vigente=false;};
+},[pedidoId,sede,navigate]);
 
   function cambiarCampo(campo, valor) {
     setFormulario(prev => ({ ...prev, [campo]: valor }));

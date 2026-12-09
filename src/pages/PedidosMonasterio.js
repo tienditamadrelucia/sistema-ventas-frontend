@@ -459,6 +459,12 @@ export default function PedidosMonasterio() {
           <div className="pm-acciones">
             <button className="pm-volver" disabled={procesando}
               onClick={cerrarPedido}>VOLVER A PEDIDOS</button>
+              {pedido.sedeOrigen==="MONASTERIO"&&pedido.estado==="SIN_ENVIAR"&&(
+              <button className="pm-boton" disabled={procesando||Boolean(operacion)}
+                onClick={()=>navigate("/registrar-pedido-monasterio",{state:{pedidoId:pedido._id}})}>
+                MODIFICAR PEDIDO
+              </button>
+              )}
           </div>
           <fieldset className="pm-seccion">
             <legend>{numeroPedido(pedido)}</legend>
