@@ -532,6 +532,12 @@ function MenuMonasterio() {
               >
                 Gestión de Pedidos
               </button>
+              {localStorage.getItem("rolUsuario")==="ADMINISTRADOR" && (
+                <button style={botonSubmenu} onClick={async()=>{
+                  await registrarAccion("Ingresó a Configuración de Productos para Pedidos desde el Monasterio");
+                  navigate("/configuracion-pedidos-monasterio");
+                  }}>Configurar productos</button>
+                )}
             </>
           )}
 
