@@ -1,127 +1,143 @@
 .cp-pagina {
-  padding: 20px;
-  background: white;
-  color: black;
-  min-height: 100vh;
+  --cp-tabla:#F9CEAE;
+  --cp-boton:#84B09C;
+  --cp-volver:#FC9E9B;
+  --cp-seleccion:#E8F2ED;
+  padding:20px;
+  background:white;
+  color:black;
+  min-height:100vh;
+}
+.cp-tiendita {
+  --cp-tabla:#F9CEAE;
+  --cp-boton:#84B09C;
+  --cp-volver:#FC9E9B;
+  --cp-seleccion:#E8F2ED;
+}
+.cp-monasterio {
+  --cp-tabla:#E8D1A5;
+  --cp-boton:#B8862D;
+  --cp-volver:#5A2D16;
+  --cp-seleccion:#F5E9D2;
 }
 .cp-titulo {
-  text-align: center;
-  color: black;
+  text-align:center;
+  color:#5A2D16;
 }
 .cp-centrado {
-  text-align: center;
+  text-align:center;
 }
 .cp-seccion {
-  min-width: 0;
-  margin: 20px auto;
-  padding: 20px;
-  border: 1px solid #ccc;
-  border-radius: 8px;
+  min-width:0;
+  margin:20px auto;
+  padding:20px;
+  border:1px solid #ccc;
+  border-radius:8px;
 }
 .cp-configuracion {
-  max-width: 900px;
+  max-width:900px;
 }
 .cp-leyenda {
-  font-weight: bold;
-  color: #5A2D16;
+  font-weight:bold;
+  color:#5A2D16;
 }
 .cp-filtros {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 15px;
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:15px;
 }
 .cp-filtros label {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
+  display:flex;
+  flex-direction:column;
+  gap:5px;
 }
 .cp-filtros input,
 .cp-filtros select {
-  width: 100%;
-  box-sizing: border-box;
-  padding: 8px;
-  border: 1px solid #ccc;
-  border-radius: 5px;
-  font-size: 15px;
+  width:100%;
+  box-sizing:border-box;
+  padding:8px;
+  border:1px solid #ccc;
+  border-radius:5px;
+  font-size:15px;
 }
 .cp-boton,
 .cp-volver {
-  padding: 10px 16px;
-  background-color: #84B09C;
-  color: white;
-  border: 1px solid #ccc;
-  border-radius: 8px;
-  font-family: Arial, sans-serif;
-  font-weight: bold;
-  cursor: pointer;
+  padding:10px 16px;
+  background-color:var(--cp-boton);
+  color:white;
+  border:1px solid #ccc;
+  border-radius:8px;
+  font-family:Arial,sans-serif;
+  font-weight:bold;
+  cursor:pointer;
 }
 .cp-volver {
-  background-color: #FC9E9B;
+  background-color:var(--cp-volver);
 }
 .cp-boton:disabled,
 .cp-volver:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
+  opacity:.6;
+  cursor:not-allowed;
 }
 .cp-acciones,
 .cp-resumen {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 15px;
-  margin-top: 15px;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:15px;
+  margin-top:15px;
 }
 .cp-tabla-contenedor {
-  overflow: auto;
-  max-height: 550px;
+  overflow:auto;
+  max-height:550px;
 }
 .cp-tabla {
-  width: 100%;
-  border-collapse: collapse;
+  width:100%;
+  border-collapse:collapse;
 }
 .cp-tabla th,
 .cp-tabla td {
-  border: 1px solid #ccc;
-  padding: 8px;
-  text-align: center;
+  border:1px solid #ccc;
+  padding:8px;
+  text-align:center;
 }
 .cp-tabla th {
-  background-color: #F9CEAE;
-  position: sticky;
-  top: 0;
-  font-weight: bold;
+  background-color:var(--cp-tabla);
+  position:sticky;
+  top:0;
+  font-weight:bold;
 }
 .cp-tabla .cp-descripcion {
-  text-align: left;
+  text-align:left;
 }
 .cp-seleccionado {
-  background-color: #E8F2ED;
+  background-color:var(--cp-seleccion);
 }
 .cp-tabla input[type="checkbox"] {
-  accent-color: #84B09C;
-  cursor: pointer;
+  accent-color:var(--cp-boton);
+  cursor:pointer;
 }
 .cp-activo {
-  color: #226644;
-  font-weight: bold;
+  color:#226644;
+  font-weight:bold;
 }
 .cp-inactivo {
-  color: #777;
+  color:#777;
 }
 .cp-error {
-  color: red;
-  text-align: center;
+  color:red;
+  text-align:center;
 }
 .cp-exito {
-  color: #226644;
-  text-align: center;
+  color:#226644;
+  text-align:center;
 }
-@media (max-width: 768px) {
+@media(max-width:768px) {
   .cp-filtros {
-    grid-template-columns: 1fr;
+    grid-template-columns:1fr;
   }
   .cp-pagina {
-    padding: 10px;
+    padding:10px;
   }
 }

@@ -14,7 +14,7 @@ const FORMULARIOS = {
   COMIDAS: ["GENERAL", "COMBO", "EMPLATADO", "PONCHE"]
 };
 
-export default function ConfiguracionPedidos() {
+export default function ConfiguracionPedidos({sede="TIENDITA"}) {
   const navigate = useNavigate();
   const [productos, setProductos] = useState([]);
   const [seleccionados, setSeleccionados] = useState([]);
@@ -127,14 +127,15 @@ export default function ConfiguracionPedidos() {
   }
 
     return (
-    <div className="cp-pagina">
-      <Encabezado />
-      <h2 className="cp-titulo">CONFIGURACIÓN DE PRODUCTOS PARA PEDIDOS</h2>
+   <div className={`cp-pagina ${sede==="MONASTERIO"?"cp-monasterio":"cp-tiendita"}`}>
+      <Encabezado sede={sede}/>
+      <h2 className="cp-titulo">CONFIGURACIÓN DE PRODUCTOS PARA PEDIDOS — {sede}</h2>
       <p className="cp-centrado">
         Seleccione los productos que estarán disponibles para registrar pedidos.
       </p>
       <div className="cp-centrado">
-        <button className="cp-volver" onClick={() => navigate("/menu")}>
+        <button className="cp-volver" disabled={guardando}
+          onClick={()=>navigate(sede==="MONASTERIO"?"/menu-monasterio":"/menu")}>
           VOLVER AL MENÚ
         </button>
       </div>

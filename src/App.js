@@ -161,7 +161,8 @@ function App() {
         <Route path="/documentos-entradas" element={<ProtectedRoute><DocumentosInventario key="documentos-entradas" tipoInicial="ENTRADA"/></ProtectedRoute>}/>
         <Route path="/documentos-salidas"  element={<ProtectedRoute><DocumentosInventario key="documentos-salidas" tipoInicial="SALIDA"/></ProtectedRoute>}/>
         <Route path="/revision-inventario" element={<ProtectedRoute><DocumentosInventario key="revision-inventario" modoRevision/></ProtectedRoute>}/>
-        <Route path="/configuracion-pedidos" element={<ProtectedRoute><ConfiguracionPedidos /></ProtectedRoute>}/>
+        <Route path="/configuracion-pedidos" element={<ProtectedRoute><ConfiguracionPedidos key="tiendita" sede="TIENDITA" /></ProtectedRoute>}/>
+        <Route path="/configuracion-pedidos-monasterio" element={<ProtectedRoute><ConfiguracionPedidos key="monasterio" sede="MONASTERIO" /></ProtectedRoute>}/>
         <Route path="/registrar-pedido" element={<ProtectedRoute><RegistrarPedido key="tiendita" sede="TIENDITA" /></ProtectedRoute>}/>
         <Route path="/registrar-pedido-monasterio" element={<ProtectedRoute><RegistrarPedido key="monasterio" sede="MONASTERIO" /></ProtectedRoute>}/>
         <Route path="/pedidos-monasterio" element={<ProtectedRoute><PedidosMonasterio /></ProtectedRoute>}/>
