@@ -97,7 +97,9 @@ function Fotografias({ fotos = [] }) {
 }
 
 export default function PedidosMonasterio() {
-  const navigate = useNavigate();
+  const navigate=useNavigate();
+  const location=useLocation();
+  const pedidoId=location.state?.pedidoId;
   const [pedidos, setPedidos] = useState([]);
   const [pedido, setPedido] = useState(null);
   const [envios, setEnvios] = useState([]);
