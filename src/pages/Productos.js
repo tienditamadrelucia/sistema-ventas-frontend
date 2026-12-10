@@ -124,7 +124,7 @@ const Productos = () => {
   const [formData, setFormData] = useState({
     codigo: 0,
     categoria: "",
-    descripcion: "",
+    descripcion: "", 
     medida: "",
     stock: "",
     fechaIngreso: obtenerFechaVenezuela(),
@@ -262,197 +262,186 @@ const cargarProductos = async () => {
   // -------------------------
   // GUARDAR / ACTUALIZAR
   // -------------------------
-const guardarProducto = async () => {
-  if (guardando) return; // evita doble click
-  setGuardando(true); // deshabilita el botón
-
-  try {
-    // VALIDAR CAMPOS
-    if (
-      !formData.descripcion ||
-      !formData.categoria ||
-      !formData.actividadProductiva ||
-      !formData.venta ||
-      formData.stock === "" ||
-      !formData.medida ||
-      !formData.fechaIngreso
-    ) {
+const guardarProducto=async()=>{
+  if(guardando||procesando)return;
+  setGuardando(true);
+  let etapa="validacion";
+  let guardadoConfirmado=false;
+  const solicitar=async(url,opciones={},tiempo=30000)=>{
+    const controller=new AbortController();
+    const timeout=setTimeout(()=>controller.abort(),tiempo);
+    try{
+      const res=await fetch(url,{
+        ...opciones,
+        signal:controller.signal
+      });
+      const data=await res.json().catch(()=>null);
+      return{res,data};
+    }finally{
+      clearTimeout(timeout);
+    }
+  };
+  try{
+    if(!formData.descripcion||!formData.categoria||
+      !formData.actividadProductiva||!formData.venta||
+      formData.stock===""||!formData.medida||
+      !formData.fechaIngreso){
       alert("Complete todos los campos obligatorios");
-      setGuardando(false); // 🔓 reactivar botón
       return;
     }
-
-    // PRODUCTO COMPRADO: debe tener costo real de adquisición
-if (formData.origen === "COMPRADO") {
-  if (formData.costo === "" || Number(formData.costo) < 0) {
-    alert("Debe indicar el precio de costo del producto comprado.");
-    setGuardando(false);
-    return;
-  }
-
-  if (Number(formData.venta) <= Number(formData.costo)) {
-    alert("El precio de venta debe ser mayor al costo.");
-    setGuardando(false);
-    return;
-  }
-}
-
-// PRODUCCIÓN DEL MONASTERIO
-if (formData.origen === "PRODUCCION_MONASTERIO") {
-
-  if (
-    formData.generaParticipacion &&
-    formData.tipoParticipacion === "NINGUNA"
-  ) {
-    alert(
-      `Debe seleccionar cómo se calculará la participación para ${
-        esMonasterio ? "la Tiendita" : "el Monasterio"
-      }.`
-    );
-    setGuardando(false);
-    return;
-  }
-
-  if (
-    formData.generaParticipacion &&
-    Number(formData.valorParticipacion) <= 0
-  ) {
-    alert(
-      `Debe indicar el valor de la participación para ${
-        esMonasterio ? "la Tiendita" : "el Monasterio"
-      }.`
-    );
-    setGuardando(false);
-    return;
-  }
-
-  if (
-    formData.generaParticipacion &&
-    formData.tipoParticipacion === "PORCENTAJE" &&
-    Number(formData.valorParticipacion) > 100
-  ) {
-    alert("El porcentaje no puede ser mayor de 100%.");
-    setGuardando(false);
-    return;
-  }
-}
-
+    if(formData.origen==="COMPRADO"){
+      if(formData.costo===""||Number(formData.costo)<0){
+        alert("Debe indicar el precio de costo del producto comprado.");
+        return;
+      }
+      if(Number(formData.venta)<=Number(formData.costo)){
+        alert("El precio de venta debe ser mayor al costo.");
+        return;
+      }
+    }
+    const esProduccionMonasterio=formData.origen==="PRODUCCION_MONASTERIO";
+    const generaParticipacion=esProduccionMonasterio&&Boolean(formData.generaParticipacion);
+    if(generaParticipacion){
+      if(!["PORCENTAJE","MONTO_FIJO"].includes(formData.tipoParticipacion)){
+        alert("Debe seleccionar cómo se calculará la participación.");
+        return;
+      }
+      const valor=Number(formData.valorParticipacion);
+      if(!Number.isFinite(valor)||valor<=0){
+        alert("Debe indicar un valor de participación mayor que cero.");
+        return;
+      }
+      if(formData.tipoParticipacion==="PORCENTAJE"&&valor>100){
+        alert("El porcentaje no puede ser mayor de 100%.");
+        return;
+      }
+    }
     setProcesando(true);
-
-    // ⭐ 1. SUBIR FOTO SOLO SI ES ARCHIVO
-    let fotoURL = formData.foto;
-    if (formData.foto instanceof File) {
-      const fd = new FormData();
-      fd.append("foto", formData.foto);
-
-      const resp = await fetch(`${API_URL}/api/productos/upload`, {
-        method: "POST",
-        body: fd
-      });
-
-      const data = await resp.json();
-      if (!data.url) {
-        alert("Error subiendo la imagen");
-        setProcesando(false);
-        setGuardando(false); // 🔓 reactivar botón
-        return;
+    let fotoURL=formData.foto;
+    if(formData.foto instanceof File){
+      etapa="foto";
+      const fd=new FormData();
+      fd.append("foto",formData.foto);
+      const{res,data}=await solicitar(
+        `${API_URL}/api/productos/upload`,
+        {method:"POST",body:fd},
+        60000
+      );
+      if(!res.ok||!data?.url){
+        throw new Error("No se pudo subir la fotografía.");
       }
-
-      fotoURL = data.url;
+      fotoURL=data.url;
+      setFormData(prev=>({...prev,foto:fotoURL}));
     }
-
-    // ⭐ 2. PREPARAR PAYLOAD
-    const esProduccionMonasterio =
-  formData.origen === "PRODUCCION_MONASTERIO";
-
-const generaParticipacion =
-  esProduccionMonasterio &&
-  Boolean(formData.generaParticipacion);
-
-const payload = {
-  ...formData,
-
-  sede: sede,
-  foto: fotoURL,
-  preview: undefined,
-
-  actividadProductiva: formData.actividadProductiva || null,
-
-  costo: esProduccionMonasterio
-    ? 0
-    : Number(formData.costo || 0),
-
-  generaParticipacion,
-
-  beneficiarioParticipacion: generaParticipacion
-    ? (esMonasterio ? "TIENDITA" : "MONASTERIO")
-    : "NINGUNO",
-
-  tipoParticipacion: generaParticipacion
-    ? formData.tipoParticipacion
-    : "NINGUNA",
-
-  valorParticipacion: generaParticipacion
-    ? Number(formData.valorParticipacion || 0)
-    : 0
-};
-
-    // ⭐ 3. CREAR PRODUCTO
-    if (modo === "crear") {
-      const respuesta = await fetch(`${API_URL}/api/productos`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload)
-      });
-
-      const data = await respuesta.json();
-      if (!data.ok) {
-        alert(data.error || "No se pudo guardar el producto");
-        setProcesando(false);
-        setGuardando(false); // 🔓 reactivar botón
-        return;
+    const payload={
+      ...formData,
+      sede,
+      foto:fotoURL,
+      preview:undefined,
+      actividadProductiva:formData.actividadProductiva||null,
+      costo:esProduccionMonasterio?0:Number(formData.costo||0),
+      generaParticipacion,
+      beneficiarioParticipacion:generaParticipacion
+        ?(esMonasterio?"TIENDITA":"MONASTERIO")
+        :"NINGUNO",
+      tipoParticipacion:generaParticipacion
+        ?formData.tipoParticipacion
+        :"NINGUNA",
+      valorParticipacion:generaParticipacion
+        ?Number(formData.valorParticipacion||0)
+        :0
+    };
+    const creando=modo==="crear";
+    const url=creando
+      ?`${API_URL}/api/productos`
+      :`${API_URL}/api/productos/${productoEditando}`;
+    etapa="guardado";
+    const{res,data}=await solicitar(url,{
+      method:creando?"POST":"PUT",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify(payload)
+    });
+    if(res.status>=400&&res.status<500){
+      etapa="rechazado";
+      throw new Error(data?.error||data?.mensaje||"No se pudo guardar el producto.");
+    }
+    if(!res.ok||!data?.ok||!data?.producto){
+      throw new Error(data?.error||"No se recibió confirmación del registro.");
+    }
+    guardadoConfirmado=true;
+    const productoGuardado=data.producto;
+    const actividad=actividadesProductivas.find(
+      a=>String(a._id)===String(formData.actividadProductiva)
+    );
+    const productoActualizado={
+      ...productoGuardado,
+      actividadProductiva:actividad||productoGuardado.actividadProductiva
+    };
+    if(!creando){
+      productoParaVolverRef.current=productoEditando;
+    }
+    setProductos(prev=>[
+      ...prev.filter(p=>p._id!==productoGuardado._id),
+      productoActualizado
+    ]);
+    const accion=creando
+      ?`Registró el producto "${formData.descripcion}"`
+      :`Actualizó el producto "${formData.descripcion}"`;
+    registrarAccion(accion).then(resultado=>{
+      if(!resultado?.ok){
+        console.warn("Auditoría pendiente de verificar:",resultado?.mensaje);
       }
-
-      setFormData(prev => ({
+    }).catch(error=>{
+      console.error("Error de auditoría:",error);
+    });
+    setModo("crear");
+    setProductoEditando(null);
+    setFormData({
+      codigo:0,
+      categoria:categoriaSeleccionada,
+      descripcion:"",
+      medida:"",
+      stock:"",
+      fechaIngreso:obtenerFechaVenezuela(),
+      costo:"",
+      venta:"",
+      foto:"",
+      origen:"COMPRADO",
+      generaParticipacion:false,
+      beneficiarioParticipacion:"NINGUNO",
+      tipoParticipacion:"NINGUNA",
+      valorParticipacion:"",
+      actividadProductiva:""
+    });
+    if(inputFotoRef.current){
+      inputFotoRef.current.value="";
+    }
+    etapa="codigo";
+    const siguiente=await solicitar(
+      `${API_URL}/api/productos/proximo-codigo?sede=${encodeURIComponent(sede)}`,
+      {},
+      10000
+    );
+    if(siguiente.res.ok&&siguiente.data?.codigo){
+      setFormData(prev=>({
         ...prev,
-        codigo: data.producto.codigo
+        codigo:siguiente.data.codigo
       }));
-
-      await registrarAccion(`Registró el producto "${formData.descripcion}"`);
     }
-
-    // ⭐ 4. EDITAR PRODUCTO
-    else {
-      const respuesta = await fetch(`${API_URL}/api/productos/${productoEditando}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload)
-      });
-
-      const data = await respuesta.json();
-      if (!data.ok) {
-        alert(data.error || "No se pudo actualizar el producto");
-        setProcesando(false);
-        setGuardando(false); // 🔓 reactivar botón
-        return;
-      }
-
-      await registrarAccion(`Actualizó el producto "${formData.descripcion}"`);
+  }catch(error){
+    console.error("Error guardando producto:",error);
+    if(guardadoConfirmado){
+      alert("El producto fue guardado correctamente. No se pudo completar la actualización del formulario.");
+    }else if(etapa==="guardado"){
+      alert("No se pudo confirmar el guardado. Verifique la lista de productos antes de intentar registrarlo nuevamente.");
+    }else if(error.name==="AbortError"){
+      alert("La conexión está tardando demasiado. Intente nuevamente.");
+    }else{
+      alert(error.message||"Ocurrió un error al guardar el producto.");
     }
-
-    // ⭐ 5. GUARDAR LA CATEGORÍA QUE DEBE QUEDAR SELECCIONADA
-    await limpiarFormulario();
-
-    if (modo === "editar") {
-      productoParaVolverRef.current = productoEditando;
-    }
-
-    await cargarProductos();
-
+  }finally{
     setProcesando(false);
-
-  } finally {
-    setGuardando(false); // 🔓 SIEMPRE se reactiva el botón
+    setGuardando(false);
   }
 };
 
