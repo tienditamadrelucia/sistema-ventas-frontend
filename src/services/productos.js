@@ -25,4 +25,4 @@ export async function cargarCategorias() {
     console.error("Error cargando categorías:", error);
     return [];
   }
-}
+} 
