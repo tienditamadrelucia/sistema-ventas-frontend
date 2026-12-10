@@ -9,11 +9,9 @@ import {
 } from "../services/pedidosAPI";
 import FormularioArticuloPedido from "../components/FormularioArticuloPedido";
 import "./RegistrarPedido.css";
-
 const CATEGORIAS = ["ORNAMENTOS", "MANUALIDADES", "GRANJA", "COMIDAS"];
 const CATEGORIAS_FOTOS = ["ORNAMENTOS", "MANUALIDADES"];
 const PRESENTACIONES = ["EMPLATADO CALIENTE", "SIN EMPLATAR FRÍO"];
-
 const articuloInicial = () => ({
   productoId: "", codigo: "", descripcion: "", medida: "",
   categoria: "", tipoFormulario: "GENERAL", cantidad: "",
@@ -22,20 +20,17 @@ const articuloInicial = () => ({
   bordado: "", tipoCarne: "", presentacion: "", sabor: "",
   observaciones: "", fotografias: []
 });
-
 const formularioInicial = () => ({
   clienteId: null, identificacion: "", cliente: "",
   telefono: "", direccion: "", fechaEntrega: "",
   horaEntrega: "", lugarEntrega: "", observaciones: ""
 });
-
 function fechaActualVenezuela() {
   return new Intl.DateTimeFormat("en-CA", {
     timeZone: "America/Caracas",
     year: "numeric", month: "2-digit", day: "2-digit"
   }).format(new Date());
 }
-
 export default function RegistrarPedido({ sede = "TIENDITA" }) {
   const navigate=useNavigate();
   const location=useLocation();
@@ -56,11 +51,9 @@ export default function RegistrarPedido({ sede = "TIENDITA" }) {
   const [procesando, setProcesando] = useState(false);
   const [mensaje, setMensaje] = useState("");
   const [error, setError] = useState("");
-
   const enviado = Boolean(pedidoGuardado && pedidoGuardado.estado !== "SIN_ENVIAR");
   const bloqueado = procesando || enviado || buscandoClientes;
   const admiteFotos = articulos.some(a => CATEGORIAS_FOTOS.includes(a.categoria));
-
   useEffect(()=>{
   if(!pedidoId)return;
   let vigente=true;
@@ -96,11 +89,9 @@ export default function RegistrarPedido({ sede = "TIENDITA" }) {
   });
   return()=>{vigente=false;};
 },[pedidoId,sede,navigate]);
-
   function cambiarCampo(campo, valor) {
     setFormulario(prev => ({ ...prev, [campo]: valor }));
   }
-
   function cambiarModoCliente(modo) {
     setModoCliente(modo);
     setBuscarCliente("");
@@ -111,7 +102,6 @@ export default function RegistrarPedido({ sede = "TIENDITA" }) {
       cliente: "", telefono: "", direccion: ""
     }));
   }
-
   function seleccionarCliente(cliente) {
     setFormulario(prev => ({
       ...prev,
@@ -125,7 +115,6 @@ export default function RegistrarPedido({ sede = "TIENDITA" }) {
     setClientes([]);
     setError("");
   }
-
   // BUSCAR CLIENTES MEDIANTE BOTÓN
   async function buscarClienteRegistrado() {
     if (bloqueado) return;
@@ -149,7 +138,6 @@ export default function RegistrarPedido({ sede = "TIENDITA" }) {
       setBuscandoClientes(false);
     }
   }
-
   // CARGAR PRODUCTOS HABILITADOS
   useEffect(() => {
     let vigente = true;
@@ -175,14 +163,12 @@ export default function RegistrarPedido({ sede = "TIENDITA" }) {
     cargar();
     return () => { vigente = false; };
   }, [categoria, sede]);
-
   function cambiarCategoria(valor) {
     setCategoria(valor);
     setArticulo(articuloInicial());
     setIndiceEdicion(null);
     setError("");
   }
-
   function seleccionarProducto(id) {
     const producto = productos.find(p => p._id === id);
     if (!producto) {
@@ -202,17 +188,14 @@ export default function RegistrarPedido({ sede = "TIENDITA" }) {
       presentacion: tipo === "EMPLATADO" ? "EMPLATADO CALIENTE" : ""
     });
   }
-
   function cambiarArticulo(campo, valor) {
     setArticulo(prev => ({ ...prev, [campo]: valor }));
   }
-
   function cambiarMedidaAltar(campo, valor) {
     setArticulo(prev => ({
       ...prev, medidasAltar: { ...prev.medidasAltar, [campo]: valor }
     }));
   }
-
   // VALIDAR ARTÍCULO
   function validarArticulo() {
     if (!articulo.productoId) throw new Error("Seleccione un producto.");
@@ -245,7 +228,6 @@ export default function RegistrarPedido({ sede = "TIENDITA" }) {
       throw new Error("Esta categoría no admite fotografías.");
     }
   }
-
   // AGREGAR O ACTUALIZAR ARTÍCULO
   function agregarArticulo() {
     if (bloqueado) return;
@@ -279,7 +261,6 @@ export default function RegistrarPedido({ sede = "TIENDITA" }) {
       setError(err.message);
     }
   }
-
   function editarArticulo(indice) {
     if (bloqueado) return;
     const seleccionado = articulos[indice];
@@ -304,14 +285,12 @@ export default function RegistrarPedido({ sede = "TIENDITA" }) {
     setError("");
     setMensaje("");
   }
-
   function cancelarEdicionArticulo() {
     setArticulo(articuloInicial());
     setIndiceEdicion(null);
     setError("");
     setMensaje("");
   }
-
   function retirarArticulo(indice) {
     if (bloqueado) return;
     const seleccionado = articulos[indice];
@@ -325,7 +304,6 @@ export default function RegistrarPedido({ sede = "TIENDITA" }) {
     cancelarEdicionArticulo();
     setMensaje("Artículo retirado del pedido.");
   }
-
   // VALIDAR FOTOGRAFÍAS
   function validarFotografias(archivos, existentes = []) {
     const nuevas = Array.from(archivos || []);
@@ -343,7 +321,6 @@ export default function RegistrarPedido({ sede = "TIENDITA" }) {
     }
     return nuevas;
   }
-
   function seleccionarFotografiasArticulo(archivos) {
     if (bloqueado) return;
     if (!CATEGORIAS_FOTOS.includes(articulo.categoria)) {
@@ -360,7 +337,6 @@ export default function RegistrarPedido({ sede = "TIENDITA" }) {
       setError(err.message);
     }
   }
-
   async function retirarFotografiaArticulo(indice) {
   if (bloqueado) return;
   const foto = articulo.fotografias[indice];
@@ -391,7 +367,6 @@ export default function RegistrarPedido({ sede = "TIENDITA" }) {
     setProcesando(false);
   }
 }
-
   function seleccionarFotografiasPedido(archivos) {
     if (bloqueado) return;
     if (!admiteFotos) {
@@ -406,7 +381,6 @@ export default function RegistrarPedido({ sede = "TIENDITA" }) {
       setError(err.message);
     }
   }
-
   async function retirarFotografiaGeneral(indice) {
   if (bloqueado) return;
   const foto = fotografias[indice];
@@ -430,7 +404,6 @@ export default function RegistrarPedido({ sede = "TIENDITA" }) {
     setProcesando(false);
   }
 }
-
     // VALIDAR PEDIDO
   function validarPedido() {
   if (modoCliente === "REGISTRADO" && !formulario.clienteId) {
@@ -459,7 +432,6 @@ export default function RegistrarPedido({ sede = "TIENDITA" }) {
     throw new Error("Solo los ornamentos y manualidades admiten fotografías.");
   }
 }
-
   // DATOS PARA EL SERVIDOR
   function datosPedido() {
   return {
@@ -474,7 +446,6 @@ export default function RegistrarPedido({ sede = "TIENDITA" }) {
     articulos: articulos.map(({ fotografias, ...item }) => item)
   };
 }
-
   // CARGAR FOTOGRAFÍAS EN GRUPOS DE SEIS
   async function cargarFotografias(id, archivos, articuloId, alCargar) {
   const pendientes = archivos.filter(foto => foto instanceof File);
@@ -484,7 +455,6 @@ export default function RegistrarPedido({ sede = "TIENDITA" }) {
     alCargar(grupo);
   }
 }
-
   // GUARDAR BORRADOR
   async function guardarBorrador() {
   validarPedido();
@@ -543,7 +513,6 @@ export default function RegistrarPedido({ sede = "TIENDITA" }) {
   }
   return guardado;
 }
-
   // GUARDAR PEDIDO
   async function guardarPedido() {
   if (bloqueado) return;
@@ -552,16 +521,22 @@ export default function RegistrarPedido({ sede = "TIENDITA" }) {
   setMensaje("");
   try {
     const guardado = await guardarBorrador();
-    setMensaje(sede === "MONASTERIO"
-      ? `Pedido ${guardado.numeroFormateado} registrado correctamente.`
-      : `Pedido ${guardado.numeroFormateado} guardado correctamente. Pendiente de enviar al Monasterio.`);
+    if(sede==="MONASTERIO"){
+      const confirmacion=`Pedido ${guardado.numeroFormateado} registrado correctamente.`;
+      limpiarFormulario();
+      if(pedidoId)navigate(location.pathname,{replace:true,state:null});
+      setMensaje(confirmacion);
+      window.scrollTo({top:0,behavior:"smooth"});
+      window.alert(confirmacion);
+    }else{
+      setMensaje(`Pedido ${guardado.numeroFormateado} guardado correctamente. Pendiente de enviar al Monasterio.`);
+    }
   } catch (err) {
     setError(err.message);
   } finally {
     setProcesando(false);
   }
 }
-
   // ENVIAR AL MONASTERIO
   async function enviarMonasterio() {
   if (bloqueado || sede !== "TIENDITA") return;
@@ -588,13 +563,7 @@ export default function RegistrarPedido({ sede = "TIENDITA" }) {
     setProcesando(false);
   }
 }
-
-  // REGISTRAR OTRO PEDIDO
-  function nuevoPedido() {
-    if (procesando || buscandoClientes) return;
-    if (!enviado && (articulos.length || formulario.cliente || pedidoGuardado || articulo.productoId)) {
-      if (!window.confirm("¿Desea iniciar otro pedido? Los cambios que no haya guardado se perderán.")) return;
-    }
+  function limpiarFormulario(){
     setFormulario(formularioInicial());
     setModoCliente("REGISTRADO");
     setBuscarCliente("");
@@ -607,9 +576,17 @@ export default function RegistrarPedido({ sede = "TIENDITA" }) {
     setFotografias([]);
     setPedidoGuardado(null);
     setError("");
-    setMensaje("");
   }
-
+  // REGISTRAR OTRO PEDIDO
+  function nuevoPedido() {
+    if (procesando || buscandoClientes) return;
+    if (!enviado && (articulos.length || formulario.cliente || pedidoGuardado || articulo.productoId)) {
+      if (!window.confirm("¿Desea iniciar otro pedido? Los cambios que no haya guardado se perderán.")) return;
+    }
+    limpiarFormulario();
+    setMensaje("");
+    if(pedidoId)navigate(location.pathname,{replace:true,state:null});
+  }
   function volverMenu() {
   if (procesando || buscandoClientes) return;
   if (!enviado && (articulos.length || formulario.cliente || articulo.productoId)) {
@@ -617,7 +594,6 @@ export default function RegistrarPedido({ sede = "TIENDITA" }) {
   }
   navigate(sede === "MONASTERIO" ? "/menu-monasterio" : "/menu");
 }
-
   return (
     <div className={`rp-pagina ${sede === "MONASTERIO" ? "rp-monasterio" : "rp-tiendita"}`}>
       <Encabezado sede={sede} />
@@ -640,7 +616,7 @@ export default function RegistrarPedido({ sede = "TIENDITA" }) {
           : pedidoGuardado?.estado?.replace(/_/g, " ") || "NUEVO PEDIDO"
         }</p>
       </div>
-
+      {sede==="MONASTERIO"&&mensaje&&<p className="rp-exito" role="status">{mensaje}</p>}
       {/* DATOS DEL CLIENTE */}
       <fieldset className="rp-seccion" disabled={bloqueado}>
         <legend>DATOS DEL CLIENTE</legend>
@@ -738,7 +714,6 @@ export default function RegistrarPedido({ sede = "TIENDITA" }) {
           )}
         </div>
       </fieldset>
-
       {/* DATOS DE ENTREGA */}
       <fieldset className="rp-seccion" disabled={bloqueado}>
         <legend>DATOS DE ENTREGA</legend>
@@ -765,7 +740,6 @@ export default function RegistrarPedido({ sede = "TIENDITA" }) {
           </div>
         </div>
       </fieldset>
-
       {/* FORMULARIO DE ARTÍCULOS */}
       {!enviado && (
         <fieldset className="rp-seccion" disabled={bloqueado}>
@@ -860,7 +834,6 @@ export default function RegistrarPedido({ sede = "TIENDITA" }) {
           </table>
         </div>
       </fieldset>
-
       {/* OBSERVACIONES GENERALES */}
       <fieldset className="rp-seccion" disabled={bloqueado}>
         <legend>OBSERVACIONES GENERALES</legend>
@@ -868,7 +841,6 @@ export default function RegistrarPedido({ sede = "TIENDITA" }) {
           placeholder="Indicaciones adicionales del cliente..."
           onChange={e => cambiarCampo("observaciones", e.target.value)} />
       </fieldset>
-
       {/* FOTOGRAFÍAS GENERALES */}
       {(admiteFotos || fotografias.length > 0) && (
         <fieldset className="rp-seccion" disabled={bloqueado}>
@@ -908,10 +880,9 @@ export default function RegistrarPedido({ sede = "TIENDITA" }) {
           <p>Fotografías adjuntas: {fotografias.length}</p>
         </fieldset>
       )}
-
       {/* MENSAJES Y BOTONES FINALES */}
       {error && <p className="rp-error" role="alert">{error}</p>}
-      {mensaje && <p className="rp-exito" role="status">{mensaje}</p>}
+      {sede!=="MONASTERIO" && mensaje && <p className="rp-exito" role="status">{mensaje}</p>}
       {procesando && (
         <p className="rp-centrado">Procesando, por favor espere...</p>
       )}
