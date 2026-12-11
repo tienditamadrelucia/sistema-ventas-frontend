@@ -180,3 +180,15 @@
     align-items: stretch;
   }
 }
+
+/* COLORES EXCLUSIVOS DEL MONASTERIO */
+.rp-monasterio .rp-boton {
+  background-color: #B8862D;
+}
+.rp-monasterio .rp-volver {
+  background-color: #5A2D16;
+}
+.rp-monasterio input[type="radio"],
+.rp-monasterio input[type="checkbox"] {
+  accent-color: #B8862D;
+}
