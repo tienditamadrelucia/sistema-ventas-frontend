@@ -1,70 +1,58 @@
+import Encabezado from "../components/Encabezado";
 import React,{useState,useEffect} from "react";
 import {useNavigate} from "react-router-dom";
-import Encabezado from "../components/Encabezado";
-import {API_URL} from "../config";
+import {cargarCategorias} from "../services/categorias";
 import {obtenerTasaHoy} from "../services/ser_tasas.js";
+import {API_URL} from "../config";
+const formato=(valor,decimales=2)=>{
+  if(valor==null||valor===""||!Number.isFinite(Number(valor)))return "—";
+  return Number(valor).toLocaleString("es-VE",{
+    minimumFractionDigits:decimales,
+    maximumFractionDigits:decimales
+  });
+};
 const ConsultaProductos=()=>{
   const navigate=useNavigate();
   const sede=localStorage.getItem("sede")||"TIENDITA";
   const esMonasterio=sede==="MONASTERIO";
-  const colores={
-    encabezado:"#5A2D16",
-    fondo:esMonasterio?"#E8D1A5":"#F9CEAE",
-    principal:esMonasterio?"#B8862D":"#84B09C",
-    volver:esMonasterio?"#5A2D16":"#FC9E9B"
-  };
+  const colorTabla=esMonasterio?"#E8D1A5":"#F9CEAE";
+  const colorAccion=esMonasterio?"#B8862D":"#84B09C";
+  const colorVolver=esMonasterio?"#5A2D16":"#FC9E9B";
+  const [cargando,setCargando]=useState(true);
+  const [productos,setProductos]=useState([]);
+  const [categorias,setCategorias]=useState([]);
   const [buscar,setBuscar]=useState("");
   const [categoria,setCategoria]=useState("");
-  const [categorias,setCategorias]=useState([]);
-  const [productos,setProductos]=useState([]);
-  const [tasas,setTasas]=useState(null);
-  const [pagina,setPagina]=useState(1);
-  const [paginas,setPaginas]=useState(1);
+  const [paginaActual,setPaginaActual]=useState(1);
+  const [totalPaginas,setTotalPaginas]=useState(1);
   const [total,setTotal]=useState(0);
-  const [cargando,setCargando]=useState(true);
-  const [error,setError]=useState("");
+  const [tasas,setTasas]=useState(null);
+  const [mensaje,setMensaje]=useState("");
   const [avisoTasas,setAvisoTasas]=useState("");
   const [actualizar,setActualizar]=useState(0);
-  const formato=(valor,decimales=2)=>{
-    if(valor===null||valor===undefined||valor===""||!Number.isFinite(Number(valor)))return "—";
-    return Number(valor).toLocaleString("es-VE",{
-      minimumFractionDigits:decimales,
-      maximumFractionDigits:decimales
-    });
-  };
   const boton={
-    padding:"10px 18px",
-    border:"none",
-    borderRadius:"6px",
-    fontWeight:"bold",
-    fontFamily:"Arial",
-    color:"white",
-    backgroundColor:colores.principal,
-    cursor:"pointer"
+    padding:"9px 18px",backgroundColor:colorAccion,color:"white",
+    border:"none",borderRadius:"6px",fontFamily:"Arial Black",
+    cursor:cargando?"not-allowed":"pointer",
+    opacity:cargando?0.6:1
   };
-  const campo={
-    padding:"10px",
-    border:"1px solid #aaa",
-    borderRadius:"6px",
-    fontSize:"15px",
-    backgroundColor:"white"
+  const botonVolver={...boton,backgroundColor:colorVolver};
+  const selectEstilo={
+    width:"100%",padding:"6px",marginBottom:"10px",
+    borderRadius:"6px",border:"1px solid #ccc",
+    backgroundColor:esMonasterio?"#E8D1A5":"#EDC5CD",
+    fontFamily:"Arial",fontSize:"14px"
   };
-  const celda={
-    padding:"10px",
-    border:"1px solid #ccc",
-    textAlign:"center"
-  };
+  const tablaEstilo={width:"100%",textAlign:"center",borderCollapse:"collapse"};
   useEffect(()=>{
     let activo=true;
     const cargar=async()=>{
       try{
-        const res=await fetch(`${API_URL}/api/categorias`,{
-          credentials:"include",cache:"no-store"
-        });
-        const datos=await res.json();
-        if(activo&&res.ok&&Array.isArray(datos))setCategorias(datos);
+        const cats=await cargarCategorias();
+        const lista=cats?.categorias||cats;
+        if(activo)setCategorias(Array.isArray(lista)?lista:[]);
       }catch(error){
-        console.error("Error cargando categorías:",error);
+        console.error("Error consultando categorías:",error);
       }
     };
     cargar();
@@ -78,16 +66,12 @@ const ConsultaProductos=()=>{
       try{
         const res=await obtenerTasaHoy(sede);
         if(!activo)return;
-        if(res.ok&&res.tasa){
-          const tasaP=Number(res.tasa.tasaP);
-          const tasaD=Number(res.tasa.tasaD);
-          if(tasaP>0&&tasaD>0&&Number.isFinite(tasaP)&&Number.isFinite(tasaD)){
-            setTasas({tasaP,tasaD});
-          }else{
-            setAvisoTasas("Las tasas del día no son válidas.");
-          }
+        const tasaP=Number(res?.tasa?.tasaP);
+        const tasaD=Number(res?.tasa?.tasaD);
+        if(res.ok&&Number.isFinite(tasaP)&&Number.isFinite(tasaD)&&tasaP>0&&tasaD>0){
+          setTasas({tasaP,tasaD});
         }else{
-          setAvisoTasas("No se han registrado las tasas del día.");
+          setAvisoTasas("No hay tasas válidas registradas para el día.");
         }
       }catch(error){
         if(activo)setAvisoTasas("No se pudieron consultar las tasas del día.");
@@ -99,15 +83,13 @@ const ConsultaProductos=()=>{
   useEffect(()=>{
     const controller=new AbortController();
     setCargando(true);
-    setError("");
+    setMensaje("");
     setProductos([]);
     const temporizador=setTimeout(async()=>{
       try{
         const parametros=new URLSearchParams({
-          sede,
-          buscar:buscar.trim(),
-          categoria,
-          pagina:String(pagina)
+          sede,buscar:buscar.trim(),categoria,
+          pagina:String(paginaActual)
         });
         const res=await fetch(`${API_URL}/api/productos/consulta-existencia?${parametros}`,{
           credentials:"include",
@@ -116,19 +98,19 @@ const ConsultaProductos=()=>{
         });
         const datos=await res.json();
         if(!res.ok||!datos.ok){
-          throw new Error(datos.mensaje||"Error consultando productos.");
+          throw new Error(datos.mensaje||"No se pudieron consultar los productos.");
         }
         if(controller.signal.aborted)return;
         setProductos(datos.productos||[]);
         setTotal(datos.total||0);
-        setPaginas(datos.paginas||1);
-        if(pagina>datos.paginas)setPagina(datos.paginas||1);
+        setTotalPaginas(datos.paginas||1);
+        if(paginaActual>datos.paginas)setPaginaActual(datos.paginas||1);
       }catch(error){
-        if(error.name!=="AbortError"){
-          setError(error.message);
+        if(!controller.signal.aborted){
+          setMensaje(error.message);
           setProductos([]);
           setTotal(0);
-          setPaginas(1);
+          setTotalPaginas(1);
         }
       }finally{
         if(!controller.signal.aborted)setCargando(false);
@@ -138,226 +120,159 @@ const ConsultaProductos=()=>{
       clearTimeout(temporizador);
       controller.abort();
     };
-  },[sede,buscar,categoria,pagina,actualizar]);
+  },[sede,buscar,categoria,paginaActual,actualizar]);
+  const limpiar=()=>{
+    setBuscar("");
+    setCategoria("");
+    setPaginaActual(1);
+    setActualizar(v=>v+1);
+  };
   const nombreCategoria=codigo=>{
     return categorias.find(c=>String(c.codigo)===String(codigo))?.descripcion||codigo||"—";
   };
   const estadoProducto=p=>{
-    if(p.stockReal===null||p.stockReal===undefined||p.incidencias?.length){
-      return {texto:"⚠ REVISAR",color:"#856404",fondo:"#FFF3CD"};
+    if(p.stockReal==null||!Number.isFinite(p.stockReal)||p.incidencias?.length){
+      return {texto:"REVISAR",color:"#B8862D"};
     }
-    if(p.stockReal<0){
-      return {texto:"NEGATIVO",color:"#A64B00",fondo:"#FFE0B2"};
-    }
-    if(p.stockReal===0){
-      return {texto:"AGOTADO",color:"#B71C1C",fondo:"#FFEBEE"};
-    }
-    return {texto:"DISPONIBLE",color:"#1B5E20",fondo:"#E8F5E9"};
-  };
-  const precioValido=p=>p.venta!==null&&p.venta!==undefined&&p.venta!==""&&Number.isFinite(Number(p.venta))&&Number(p.venta)>=0;
-  const limpiar=()=>{
-    setBuscar("");
-    setCategoria("");
-    setPagina(1);
-    setActualizar(v=>v+1);
+    if(p.stockReal<0)return {texto:"NEGATIVO",color:"#B84A4A"};
+    if(p.stockReal===0)return {texto:"AGOTADO",color:"#B84A4A"};
+    return {texto:"DISPONIBLE",color:"#39734D"};
   };
   return(
-    <div style={{minHeight:"100vh",backgroundColor:"white",fontFamily:"Arial"}}>
+    <div>
       <Encabezado sede={sede}/>
       <div style={{padding:"20px"}}>
-        <h2 style={{
-          textAlign:"center",
-          backgroundColor:colores.encabezado,
-          color:"white",
-          padding:"12px",
-          borderRadius:"6px",
-          marginTop:0
-        }}>
-          CONSULTA DE PRODUCTOS
-        </h2>
-        <div style={{display:"flex",justifyContent:"center",marginBottom:"15px"}}>
-          <button style={{...boton,backgroundColor:colores.volver}}
+        <h2 style={{textAlign:"center"}}>CONSULTA DE PRODUCTOS</h2>
+        <div style={{display:"flex",justifyContent:"center",gap:"15px",marginBottom:"20px"}}>
+          <button style={{...botonVolver,cursor:"pointer",opacity:1}}
             onClick={()=>navigate(esMonasterio?"/menu-monasterio":"/menu")}>
             VOLVER AL MENÚ PRINCIPAL
           </button>
         </div>
         <div style={{
-          backgroundColor:colores.fondo,
-          borderRadius:"8px",
-          padding:"15px",
-          marginBottom:"15px"
+          width:"550px",maxWidth:"100%",boxSizing:"border-box",
+          margin:"0 auto 20px",padding:"20px",border:"1px solid #ccc",
+          borderRadius:"8px",backgroundColor:"white",
+          boxShadow:"0 2px 4px rgba(0,0,0,0.1)"
         }}>
-          <h3 style={{textAlign:"center",color:colores.encabezado,marginTop:0}}>
-            {sede}
-          </h3>
-          <div style={{display:"flex",gap:"10px",flexWrap:"wrap",justifyContent:"center"}}>
-            <input
-              autoFocus
-              type="text"
-              maxLength={100}
-              placeholder="🔍 Código o nombre del producto"
-              value={buscar}
-              onChange={e=>{
-                setBuscar(e.target.value.toUpperCase());
-                setPagina(1);
-              }}
-              style={{...campo,width:"340px",maxWidth:"100%"}}
-            />
-            <select value={categoria}
-              onChange={e=>{
-                setCategoria(e.target.value);
-                setPagina(1);
-              }}
-              style={{...campo,minWidth:"200px"}}>
-              <option value="">TODAS LAS CATEGORÍAS</option>
-              {categorias.map(c=>(
-                <option key={c._id} value={c.codigo}>
-                  {c.descripcion}
-                </option>
-              ))}
-            </select>
-            <button style={boton} onClick={()=>setActualizar(v=>v+1)}>
-              ACTUALIZAR
+          <h3 style={{textAlign:"center"}}>BUSCAR PRODUCTO</h3>
+          <select value={categoria} style={selectEstilo}
+            onChange={e=>{
+              setCategoria(e.target.value);
+              setPaginaActual(1);
+            }}>
+            <option value="">Todas las categorías</option>
+            {categorias.map(c=>(
+              <option key={c._id} value={c.codigo}>{c.descripcion}</option>
+            ))}
+          </select>
+          <input autoFocus type="text" maxLength={100}
+            placeholder="Ingrese código o descripción del producto"
+            value={buscar}
+            onChange={e=>{
+              setBuscar(e.target.value.toUpperCase());
+              setPaginaActual(1);
+            }}
+            style={{
+              width:"100%",boxSizing:"border-box",padding:"6px",
+              marginBottom:"12px",borderRadius:"6px",border:"1px solid #ccc",
+              fontFamily:"Arial",fontSize:"14px"
+            }}/>
+          <div style={{display:"flex",justifyContent:"center",gap:"10px"}}>
+            <button style={boton} disabled={cargando}
+              onClick={()=>setActualizar(v=>v+1)}>
+              CONSULTAR
             </button>
-            <button style={{...boton,backgroundColor:"#84868A"}} onClick={limpiar}>
+            <button style={{...botonVolver,cursor:"pointer",opacity:1}}
+              onClick={limpiar}>
               LIMPIAR
             </button>
           </div>
-          <div style={{textAlign:"center",marginTop:"15px",fontWeight:"bold"}}>
-            {tasas?(
-              <span>
-                Tasa Pesos: {formato(tasas.tasaP)}
-                {" | "}
-                Tasa Dólar: {formato(tasas.tasaD)}
-              </span>
-            ):(
-              <span style={{color:"#A64B00"}}>
-                {avisoTasas||"Consultando tasas..."}
-              </span>
-            )}
-          </div>
         </div>
-        {error&&(
-          <div style={{
-            backgroundColor:"#FFEBEE",
-            color:"#B71C1C",
-            padding:"12px",
-            textAlign:"center",
-            marginBottom:"15px"
-          }}>
-            {error}
-          </div>
+        {cargando&&(
+          <p style={{textAlign:"center",fontWeight:"bold"}}>PROCESANDO...</p>
         )}
-        <div style={{marginBottom:"10px",fontWeight:"bold"}}>
-          {cargando?"Consultando existencia real...":`${total} producto(s) encontrado(s)`}
+        {mensaje&&(
+          <p style={{textAlign:"center",color:"#B84A4A",fontWeight:"bold"}}>
+            {mensaje}
+          </p>
+        )}
+        <div style={{textAlign:"center",marginBottom:"15px"}}>
+          {tasas?(
+            <strong>
+              Tasa Pesos: {formato(tasas.tasaP)}
+              {" — "}
+              Tasa Dólar: {formato(tasas.tasaD)}
+            </strong>
+          ):(
+            <span style={{color:"#B84A4A"}}>
+              {avisoTasas||"Consultando tasas..."}
+            </span>
+          )}
         </div>
+        <h3 style={{textAlign:"center"}}>LISTADO DE PRODUCTOS</h3>
         <div style={{overflowX:"auto"}}>
-          <table style={{
-            width:"100%",
-            borderCollapse:"collapse",
-            fontSize:"14px",
-            backgroundColor:"white"
-          }}>
-            <thead style={{backgroundColor:colores.fondo,color:colores.encabezado}}>
+          <table border="1" cellPadding="10" style={tablaEstilo}>
+            <thead style={{backgroundColor:colorTabla,color:"black"}}>
               <tr>
-                {["CÓDIGO","PRODUCTO","CATEGORÍA","MEDIDA","PRECIO US$","PRECIO COP","PRECIO Bs.","EXISTENCIA REAL","ESTADO"].map(titulo=>(
-                  <th key={titulo} style={celda}>{titulo}</th>
-                ))}
+                <th>Código</th>
+                <th>Categoría</th>
+                <th>Producto</th>
+                <th>Medida</th>
+                <th>Precio US$</th>
+                <th>Precio COP</th>
+                <th>Precio Bs.</th>
+                <th>Existencia Real</th>
+                <th>Estado</th>
               </tr>
             </thead>
             <tbody>
-              {!cargando&&productos.map((p,i)=>{
+              {!cargando&&productos.map(p=>{
                 const estado=estadoProducto(p);
-                const valido=precioValido(p);
-                const precio=valido?Number(p.venta):null;
+                const precio=p.venta==null||p.venta===""?null:Number(p.venta);
+                const valido=precio!==null&&Number.isFinite(precio)&&precio>=0;
                 return(
-                  <tr key={p._id} style={{backgroundColor:i%2===0?"white":"#F7F7F7"}}>
-                    <td style={celda}>{p.codigo}</td>
-                    <td style={{...celda,textAlign:"left",fontWeight:"bold"}}>
-                      {p.descripcion}
-                    </td>
-                    <td style={celda}>{nombreCategoria(p.categoria)}</td>
-                    <td style={celda}>{p.medida}</td>
-                    <td style={{...celda,fontWeight:"bold"}}>
-                      {valido?`$ ${formato(precio)}`:"—"}
-                    </td>
-                    <td style={{...celda,fontWeight:"bold"}}>
-                      {tasas&&valido?formato(precio*tasas.tasaD/tasas.tasaP,0):"—"}
-                    </td>
-                    <td style={{...celda,fontWeight:"bold"}}>
-                      {tasas&&valido?formato(precio*tasas.tasaD):"—"}
-                    </td>
-                    <td style={{
-                      ...celda,
-                      color:estado.color,
-                      backgroundColor:estado.fondo,
-                      fontWeight:"bold",
-                      fontSize:"17px"
-                    }}>
+                  <tr key={p._id}>
+                    <td>{p.codigo}</td>
+                    <td>{nombreCategoria(p.categoria)}</td>
+                    <td style={{textAlign:"left"}}>{p.descripcion}</td>
+                    <td>{p.medida}</td>
+                    <td>{valido?formato(precio):"—"}</td>
+                    <td>{tasas&&valido?formato(precio*tasas.tasaD/tasas.tasaP,0):"—"}</td>
+                    <td>{tasas&&valido?formato(precio*tasas.tasaD):"—"}</td>
+                    <td style={{fontWeight:"bold",color:estado.color}}>
                       {formato(p.stockReal,3)}
                     </td>
-                    <td style={{
-                      ...celda,
-                      color:estado.color,
-                      backgroundColor:estado.fondo,
-                      fontWeight:"bold"
-                    }}>
+                    <td style={{fontWeight:"bold",color:estado.color}}>
                       {estado.texto}
                     </td>
                   </tr>
                 );
               })}
               {cargando&&(
-                <tr>
-                  <td colSpan={9} style={{...celda,padding:"25px"}}>
-                    Procesando, por favor espere...
-                  </td>
-                </tr>
+                <tr><td colSpan="9">Consultando productos...</td></tr>
               )}
-              {!cargando&&!error&&!productos.length&&(
-                <tr>
-                  <td colSpan={9} style={{...celda,padding:"25px"}}>
-                    No se encontraron productos.
-                  </td>
-                </tr>
+              {!cargando&&!productos.length&&!mensaje&&(
+                <tr><td colSpan="9">No se encontraron productos.</td></tr>
               )}
             </tbody>
           </table>
         </div>
-        <div style={{
-          display:"flex",
-          justifyContent:"center",
-          alignItems:"center",
-          gap:"15px",
-          marginTop:"20px"
-        }}>
-          <button
-            disabled={pagina<=1||cargando}
-            style={{...boton,opacity:pagina<=1||cargando?0.5:1}}
-            onClick={()=>setPagina(v=>Math.max(1,v-1))}>
-            ◀ ANTERIOR
-          </button>
-          <strong>Página {pagina} de {paginas}</strong>
-          <button
-            disabled={pagina>=paginas||cargando}
-            style={{...boton,opacity:pagina>=paginas||cargando?0.5:1}}
-            onClick={()=>setPagina(v=>v+1)}>
-            SIGUIENTE ▶
-          </button>
-        </div>
-        <div style={{
-          display:"flex",
-          justifyContent:"center",
-          flexWrap:"wrap",
-          gap:"20px",
-          marginTop:"20px",
-          fontWeight:"bold",
-          fontSize:"13px"
-        }}>
-          <span style={{color:"#1B5E20"}}>● Disponible</span>
-          <span style={{color:"#B71C1C"}}>● Agotado</span>
-          <span style={{color:"#A64B00"}}>● Existencia negativa</span>
-          <span style={{color:"#856404"}}>⚠ Requiere revisión</span>
+        <p style={{textAlign:"center",fontWeight:"bold"}}>
+          Total de registros: {total}
+        </p>
+        <div style={{textAlign:"center",marginTop:"20px"}}>
+          <button disabled={cargando||paginaActual===1}
+            onClick={()=>setPaginaActual(1)}>Inicio</button>
+          <button disabled={cargando||paginaActual===1}
+            onClick={()=>setPaginaActual(p=>Math.max(1,p-1))}>◀ Anterior</button>
+          <span style={{margin:"0 15px"}}>
+            Página {paginaActual} de {totalPaginas}
+          </span>
+          <button disabled={cargando||paginaActual>=totalPaginas}
+            onClick={()=>setPaginaActual(p=>Math.min(totalPaginas,p+1))}>Siguiente ▶</button>
+          <button disabled={cargando||paginaActual>=totalPaginas}
+            onClick={()=>setPaginaActual(totalPaginas)}>Final</button>
         </div>
       </div>
     </div>
