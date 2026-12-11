@@ -306,7 +306,7 @@ const ConsultaProductos=()=>{
                     <td style={{textAlign:"left"}}>{p.descripcion}</td>
                     <td>{p.medida}</td>
                     <td>{valido?formato(precio):"—"}</td>
-                    <td>{tasas&&valido?formato(precio*tasas.tasaD/tasas.tasaP,0):"—"}</td>
+                    <td>{tasas&&valido?formato(precio*tasas.tasaP,0):"—"}</td>
                     <td>{tasas&&valido?formato(precio*tasas.tasaD):"—"}</td>
                     <td style={{fontWeight:"bold",color:estado.color}}>
                       {formato(estado.stock,3)}
