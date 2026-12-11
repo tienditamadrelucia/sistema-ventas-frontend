@@ -1,5 +1,5 @@
 import Encabezado from "../components/Encabezado";
-import React,{useState,useEffect} from "react";
+import React,{useState,useEffect,useMemo} from "react";
 import {useNavigate} from "react-router-dom";
 import {cargarCategorias} from "../services/categorias";
 import {obtenerTasaHoy} from "../services/ser_tasas.js";
@@ -23,13 +23,12 @@ const ConsultaProductos=()=>{
   const [categorias,setCategorias]=useState([]);
   const [buscar,setBuscar]=useState("");
   const [categoria,setCategoria]=useState("");
-  const [paginaActual,setPaginaActual]=useState(1);
-  const [totalPaginas,setTotalPaginas]=useState(1);
-  const [total,setTotal]=useState(0);
+  const [orden,setOrden]=useState("descripcion");
   const [tasas,setTasas]=useState(null);
   const [mensaje,setMensaje]=useState("");
   const [avisoTasas,setAvisoTasas]=useState("");
   const [actualizar,setActualizar]=useState(0);
+  const [progreso,setProgreso]=useState("");
   const boton={
     padding:"9px 18px",backgroundColor:colorAccion,color:"white",
     border:"none",borderRadius:"6px",fontFamily:"Arial Black",
@@ -85,47 +84,74 @@ const ConsultaProductos=()=>{
     setCargando(true);
     setMensaje("");
     setProductos([]);
-    const temporizador=setTimeout(async()=>{
+    setProgreso("");
+    const cargar=async()=>{
       try{
-        const parametros=new URLSearchParams({
-          sede,buscar:buscar.trim(),categoria,
-          pagina:String(paginaActual)
-        });
-        const res=await fetch(`${API_URL}/api/productos/consulta-existencia?${parametros}`,{
-          credentials:"include",
-          cache:"no-store",
-          signal:controller.signal
-        });
-        const datos=await res.json();
-        if(!res.ok||!datos.ok){
-          throw new Error(datos.mensaje||"No se pudieron consultar los productos.");
-        }
+        const consultar=async pagina=>{
+          const parametros=new URLSearchParams({
+            sede,buscar:"",categoria:"",pagina:String(pagina)
+          });
+          const res=await fetch(`${API_URL}/api/productos/consulta-existencia?${parametros}`,{
+            credentials:"include",
+            cache:"no-store",
+            signal:controller.signal
+          });
+          const datos=await res.json();
+          if(!res.ok||!datos.ok){
+            throw new Error(datos.mensaje||"No se pudieron consultar los productos.");
+          }
+          return datos;
+        };
+        const primera=await consultar(1);
         if(controller.signal.aborted)return;
-        setProductos(datos.productos||[]);
-        setTotal(datos.total||0);
-        setTotalPaginas(datos.paginas||1);
-        if(paginaActual>datos.paginas)setPaginaActual(datos.paginas||1);
+        const lista=[...(primera.productos||[])];
+        const paginas=primera.paginas||1;
+        setProgreso(`${lista.length} de ${primera.total||0} productos`);
+        for(let pagina=2;pagina<=paginas;pagina++){
+          const datos=await consultar(pagina);
+          if(controller.signal.aborted)return;
+          lista.push(...(datos.productos||[]));
+          setProgreso(`${lista.length} de ${primera.total||0} productos`);
+        }
+        if(!controller.signal.aborted){
+          const unicos=[...new Map(lista.map(p=>[p._id,p])).values()];
+          setProductos(unicos);
+        }
       }catch(error){
         if(!controller.signal.aborted){
           setMensaje(error.message);
           setProductos([]);
-          setTotal(0);
-          setTotalPaginas(1);
         }
       }finally{
-        if(!controller.signal.aborted)setCargando(false);
+        if(!controller.signal.aborted){
+          setCargando(false);
+          setProgreso("");
+        }
       }
-    },350);
-    return()=>{
-      clearTimeout(temporizador);
-      controller.abort();
     };
-  },[sede,buscar,categoria,paginaActual,actualizar]);
+    cargar();
+    return()=>controller.abort();
+  },[sede,actualizar]);
+  const normalizar=texto=>String(texto??"")
+    .normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase().trim();
+  const productosFiltrados=useMemo(()=>{
+    const texto=normalizar(buscar);
+    return productos.filter(p=>{
+      const coincideCategoria=!categoria||String(p.categoria)===String(categoria);
+      const coincideBusqueda=!texto||
+        normalizar(p.codigo).includes(texto)||
+        normalizar(p.descripcion).includes(texto);
+      return coincideCategoria&&coincideBusqueda;
+    }).sort((a,b)=>{
+      if(orden==="codigo")return Number(a.codigo)-Number(b.codigo);
+      return String(a.descripcion||"").localeCompare(
+        String(b.descripcion||""),"es",{sensitivity:"base",numeric:true}
+      )||Number(a.codigo)-Number(b.codigo);
+    });
+  },[productos,buscar,categoria,orden]);
   const limpiar=()=>{
     setBuscar("");
     setCategoria("");
-    setPaginaActual(1);
-    setActualizar(v=>v+1);
   };
   const nombreCategoria=codigo=>{
     return categorias.find(c=>String(c.codigo)===String(codigo))?.descripcion||codigo||"—";
@@ -157,10 +183,7 @@ const ConsultaProductos=()=>{
         }}>
           <h3 style={{textAlign:"center"}}>BUSCAR PRODUCTO</h3>
           <select value={categoria} style={selectEstilo}
-            onChange={e=>{
-              setCategoria(e.target.value);
-              setPaginaActual(1);
-            }}>
+            onChange={e=>setCategoria(e.target.value)}>
             <option value="">Todas las categorías</option>
             {categorias.map(c=>(
               <option key={c._id} value={c.codigo}>{c.descripcion}</option>
@@ -169,19 +192,22 @@ const ConsultaProductos=()=>{
           <input autoFocus type="text" maxLength={100}
             placeholder="Ingrese código o descripción del producto"
             value={buscar}
-            onChange={e=>{
-              setBuscar(e.target.value.toUpperCase());
-              setPaginaActual(1);
-            }}
+            onChange={e=>setBuscar(e.target.value.toUpperCase())}
             style={{
               width:"100%",boxSizing:"border-box",padding:"6px",
               marginBottom:"12px",borderRadius:"6px",border:"1px solid #ccc",
               fontFamily:"Arial",fontSize:"14px"
             }}/>
+          <label style={{display:"block",marginBottom:"5px"}}>Ordenar por:</label>
+          <select value={orden} style={selectEstilo}
+            onChange={e=>setOrden(e.target.value)}>
+            <option value="codigo">Código</option>
+            <option value="descripcion">Descripción</option>
+          </select>
           <div style={{display:"flex",justifyContent:"center",gap:"10px"}}>
             <button style={boton} disabled={cargando}
               onClick={()=>setActualizar(v=>v+1)}>
-              CONSULTAR
+              ACTUALIZAR
             </button>
             <button style={{...botonVolver,cursor:"pointer",opacity:1}}
               onClick={limpiar}>
@@ -190,7 +216,9 @@ const ConsultaProductos=()=>{
           </div>
         </div>
         {cargando&&(
-          <p style={{textAlign:"center",fontWeight:"bold"}}>PROCESANDO...</p>
+          <p style={{textAlign:"center",fontWeight:"bold"}}>
+            PROCESANDO... {progreso}
+          </p>
         )}
         {mensaje&&(
           <p style={{textAlign:"center",color:"#B84A4A",fontWeight:"bold"}}>
@@ -227,7 +255,7 @@ const ConsultaProductos=()=>{
               </tr>
             </thead>
             <tbody>
-              {!cargando&&productos.map(p=>{
+              {!cargando&&productosFiltrados.map(p=>{
                 const estado=estadoProducto(p);
                 const precio=p.venta==null||p.venta===""?null:Number(p.venta);
                 const valido=precio!==null&&Number.isFinite(precio)&&precio>=0;
@@ -252,28 +280,15 @@ const ConsultaProductos=()=>{
               {cargando&&(
                 <tr><td colSpan="9">Consultando productos...</td></tr>
               )}
-              {!cargando&&!productos.length&&!mensaje&&(
+              {!cargando&&!productosFiltrados.length&&!mensaje&&(
                 <tr><td colSpan="9">No se encontraron productos.</td></tr>
               )}
             </tbody>
           </table>
         </div>
         <p style={{textAlign:"center",fontWeight:"bold"}}>
-          Total de registros: {total}
+          Total de registros: {productosFiltrados.length} de {productos.length}
         </p>
-        <div style={{textAlign:"center",marginTop:"20px"}}>
-          <button disabled={cargando||paginaActual===1}
-            onClick={()=>setPaginaActual(1)}>Inicio</button>
-          <button disabled={cargando||paginaActual===1}
-            onClick={()=>setPaginaActual(p=>Math.max(1,p-1))}>◀ Anterior</button>
-          <span style={{margin:"0 15px"}}>
-            Página {paginaActual} de {totalPaginas}
-          </span>
-          <button disabled={cargando||paginaActual>=totalPaginas}
-            onClick={()=>setPaginaActual(p=>Math.min(totalPaginas,p+1))}>Siguiente ▶</button>
-          <button disabled={cargando||paginaActual>=totalPaginas}
-            onClick={()=>setPaginaActual(totalPaginas)}>Final</button>
-        </div>
       </div>
     </div>
   );
