@@ -229,6 +229,15 @@ function MenuMonasterio() {
           </button>
           <button
             style={botonSubmenu}
+            onClick={async()=>{
+              await registrarAccion("Ingresó a Consulta de Productos");
+              navigate("/consulta-productos");
+            }}
+          >
+            Consultar Productos
+          </button>
+          <button
+            style={botonSubmenu}
             onClick={async()=> {
             await registrarAccion("Ingresó al módulo Lotes por crianza");
               navigate("/lotes-crianza");}}

@@ -226,6 +226,15 @@ function Menu() {
           >
             Productos por Stock
           </button>
+          <button
+            style={botonSubmenu}
+            onClick={async()=>{
+              await registrarAccion("Ingresó a Consulta de Productos");
+              navigate("/consulta-productos");
+            }}
+          >
+            Consultar Productos
+          </button>
 
             </>
           )}                

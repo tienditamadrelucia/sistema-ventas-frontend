@@ -8,6 +8,7 @@ import MenuMonasterio from "./pages/MenuMonasterio";
 import SeleccionSede from "./pages/SeleccionSede";
 import Usuarios from "./pages/Usuarios";
 import Productos from "./pages/Productos";
+import ConsultaProductos from "./pages/ConsultaProductos";
 import Entradas from "./pages/Entradas";
 import Salidas from "./pages/Salidas";
 import Movimientos from "./pages/Movimientos";
@@ -116,6 +117,7 @@ function App() {
 
         {/* TODAS LAS DEMÁS RUTAS PROTEGIDAS */}
         <Route path="/productos" element={<ProtectedRoute><Productos /></ProtectedRoute>} />
+        <Route path="/consulta-productos" element={<ProtectedRoute><ConsultaProductos /></ProtectedRoute>}/>
         <Route path="/entradas" element={<ProtectedRoute><Entradas /></ProtectedRoute>} />
         <Route path="/salidas" element={<ProtectedRoute><Salidas /></ProtectedRoute>} />
         <Route path="/movimientos" element={<ProtectedRoute><Movimientos /></ProtectedRoute>} />
