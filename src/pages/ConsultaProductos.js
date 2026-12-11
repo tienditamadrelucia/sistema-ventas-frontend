@@ -2,6 +2,7 @@ import Encabezado from "../components/Encabezado";
 import React,{useState,useEffect,useMemo} from "react";
 import {useNavigate} from "react-router-dom";
 import {cargarCategorias} from "../services/categorias";
+import {cargarProductos} from "../services/productos";
 import {obtenerTasaHoy} from "../services/ser_tasas.js";
 import {API_URL} from "../config";
 const formato=(valor,decimales=2)=>{
@@ -11,6 +12,8 @@ const formato=(valor,decimales=2)=>{
     maximumFractionDigits:decimales
   });
 };
+const normalizar=texto=>String(texto??"")
+  .normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase().trim();
 const ConsultaProductos=()=>{
   const navigate=useNavigate();
   const sede=localStorage.getItem("sede")||"TIENDITA";
@@ -19,16 +22,18 @@ const ConsultaProductos=()=>{
   const colorAccion=esMonasterio?"#B8862D":"#84B09C";
   const colorVolver=esMonasterio?"#5A2D16":"#FC9E9B";
   const [cargando,setCargando]=useState(true);
+  const [consultando,setConsultando]=useState(false);
   const [productos,setProductos]=useState([]);
   const [categorias,setCategorias]=useState([]);
+  const [existencias,setExistencias]=useState({});
   const [buscar,setBuscar]=useState("");
   const [categoria,setCategoria]=useState("");
   const [orden,setOrden]=useState("descripcion");
   const [tasas,setTasas]=useState(null);
   const [mensaje,setMensaje]=useState("");
+  const [errorStock,setErrorStock]=useState("");
   const [avisoTasas,setAvisoTasas]=useState("");
   const [actualizar,setActualizar]=useState(0);
-  const [progreso,setProgreso]=useState("");
   const boton={
     padding:"9px 18px",backgroundColor:colorAccion,color:"white",
     border:"none",borderRadius:"6px",fontFamily:"Arial Black",
@@ -45,18 +50,31 @@ const ConsultaProductos=()=>{
   const tablaEstilo={width:"100%",textAlign:"center",borderCollapse:"collapse"};
   useEffect(()=>{
     let activo=true;
+    setCargando(true);
+    setMensaje("");
+    setProductos([]);
     const cargar=async()=>{
       try{
-        const cats=await cargarCategorias();
-        const lista=cats?.categorias||cats;
-        if(activo)setCategorias(Array.isArray(lista)?lista:[]);
+        const [cats,prods]=await Promise.all([
+          cargarCategorias(),cargarProductos(sede)
+        ]);
+        if(!activo)return;
+        const listaCats=cats?.categorias||cats;
+        const listaProds=prods?.productos||prods;
+        if(!Array.isArray(listaProds)){
+          throw new Error("No se pudo cargar el catálogo de productos.");
+        }
+        setCategorias(Array.isArray(listaCats)?listaCats:[]);
+        setProductos(listaProds);
       }catch(error){
-        console.error("Error consultando categorías:",error);
+        if(activo)setMensaje(error.message||"Error cargando productos.");
+      }finally{
+        if(activo)setCargando(false);
       }
     };
     cargar();
     return()=>{activo=false;};
-  },[]);
+  },[sede,actualizar]);
   useEffect(()=>{
     let activo=true;
     const cargar=async()=>{
@@ -79,17 +97,41 @@ const ConsultaProductos=()=>{
     cargar();
     return()=>{activo=false;};
   },[sede,actualizar]);
+  const coincidencias=useMemo(()=>{
+    const texto=normalizar(buscar);
+    return productos.filter(p=>{
+      const coincideCategoria=!categoria||String(p.categoria)===String(categoria);
+      const coincideBusqueda=!texto||(
+        /^\d+$/.test(texto)
+          ?Number(p.codigo)===Number(texto)
+          :normalizar(p.descripcion).includes(texto)
+      );
+      return coincideCategoria&&coincideBusqueda;
+    });
+  },[productos,buscar,categoria]);
+  const productosFiltrados=useMemo(()=>{
+    return [...coincidencias].sort((a,b)=>{
+      if(orden==="codigo")return Number(a.codigo)-Number(b.codigo);
+      return String(a.descripcion||"").localeCompare(
+        String(b.descripcion||""),"es",{sensitivity:"base",numeric:true}
+      )||Number(a.codigo)-Number(b.codigo);
+    });
+  },[coincidencias,orden]);
   useEffect(()=>{
     const controller=new AbortController();
-    setCargando(true);
-    setMensaje("");
-    setProductos([]);
-    setProgreso("");
-    const cargar=async()=>{
+    setExistencias({});
+    setErrorStock("");
+    setConsultando(false);
+    if(cargando||(!buscar.trim()&&!categoria)||!coincidencias.length){
+      return()=>controller.abort();
+    }
+    setConsultando(true);
+    const temporizador=setTimeout(async()=>{
       try{
         const consultar=async pagina=>{
           const parametros=new URLSearchParams({
-            sede,buscar:"",categoria:"",pagina:String(pagina)
+            sede,buscar:buscar.trim(),categoria,
+            pagina:String(pagina)
           });
           const res=await fetch(`${API_URL}/api/productos/consulta-existencia?${parametros}`,{
             credentials:"include",
@@ -98,71 +140,59 @@ const ConsultaProductos=()=>{
           });
           const datos=await res.json();
           if(!res.ok||!datos.ok){
-            throw new Error(datos.mensaje||"No se pudieron consultar los productos.");
+            throw new Error(datos.mensaje||"Error consultando existencias.");
           }
           return datos;
         };
-        const primera=await consultar(1);
-        if(controller.signal.aborted)return;
-        const lista=[...(primera.productos||[])];
-        const paginas=primera.paginas||1;
-        setProgreso(`${lista.length} de ${primera.total||0} productos`);
-        for(let pagina=2;pagina<=paginas;pagina++){
-          const datos=await consultar(pagina);
+        const guardar=lista=>{
           if(controller.signal.aborted)return;
-          lista.push(...(datos.productos||[]));
-          setProgreso(`${lista.length} de ${primera.total||0} productos`);
-        }
-        if(!controller.signal.aborted){
-          const unicos=[...new Map(lista.map(p=>[p._id,p])).values()];
-          setProductos(unicos);
+          setExistencias(prev=>{
+            const nuevas={...prev};
+            lista.forEach(p=>{nuevas[p._id]=p;});
+            return nuevas;
+          });
+        };
+        const primera=await consultar(1);
+        guardar(primera.productos||[]);
+        for(let pagina=2;pagina<=(primera.paginas||1);pagina++){
+          const datos=await consultar(pagina);
+          guardar(datos.productos||[]);
         }
       }catch(error){
-        if(!controller.signal.aborted){
-          setMensaje(error.message);
-          setProductos([]);
-        }
+        if(!controller.signal.aborted)setErrorStock(error.message);
       }finally{
-        if(!controller.signal.aborted){
-          setCargando(false);
-          setProgreso("");
-        }
+        if(!controller.signal.aborted)setConsultando(false);
       }
+    },500);
+    return()=>{
+      clearTimeout(temporizador);
+      controller.abort();
     };
-    cargar();
-    return()=>controller.abort();
-  },[sede,actualizar]);
-  const normalizar=texto=>String(texto??"")
-    .normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase().trim();
-  const productosFiltrados=useMemo(()=>{
-    const texto=normalizar(buscar);
-    return productos.filter(p=>{
-      const coincideCategoria=!categoria||String(p.categoria)===String(categoria);
-      const coincideBusqueda=!texto||
-        normalizar(p.codigo).includes(texto)||
-        normalizar(p.descripcion).includes(texto);
-      return coincideCategoria&&coincideBusqueda;
-    }).sort((a,b)=>{
-      if(orden==="codigo")return Number(a.codigo)-Number(b.codigo);
-      return String(a.descripcion||"").localeCompare(
-        String(b.descripcion||""),"es",{sensitivity:"base",numeric:true}
-      )||Number(a.codigo)-Number(b.codigo);
-    });
-  },[productos,buscar,categoria,orden]);
+  },[sede,buscar,categoria,coincidencias,cargando,actualizar]);
   const limpiar=()=>{
     setBuscar("");
     setCategoria("");
+    setExistencias({});
+    setErrorStock("");
   };
   const nombreCategoria=codigo=>{
     return categorias.find(c=>String(c.codigo)===String(codigo))?.descripcion||codigo||"—";
   };
   const estadoProducto=p=>{
-    if(p.stockReal==null||!Number.isFinite(p.stockReal)||p.incidencias?.length){
-      return {texto:"REVISAR",color:"#B8862D"};
+    const existencia=existencias[p._id];
+    if(!existencia){
+      return {
+        texto:consultando?"CONSULTANDO...":errorStock?"SIN VERIFICAR":"POR CONSULTAR",
+        color:"#84868A",stock:null
+      };
     }
-    if(p.stockReal<0)return {texto:"NEGATIVO",color:"#B84A4A"};
-    if(p.stockReal===0)return {texto:"AGOTADO",color:"#B84A4A"};
-    return {texto:"DISPONIBLE",color:"#39734D"};
+    const stock=existencia.stockReal;
+    if(stock==null||!Number.isFinite(stock)||existencia.incidencias?.length){
+      return {texto:"REVISAR",color:"#B8862D",stock:null};
+    }
+    if(stock<0)return {texto:"NEGATIVO",color:"#B84A4A",stock};
+    if(stock===0)return {texto:"AGOTADO",color:"#B84A4A",stock};
+    return {texto:"DISPONIBLE",color:"#39734D",stock};
   };
   return(
     <div>
@@ -205,7 +235,7 @@ const ConsultaProductos=()=>{
             <option value="descripcion">Descripción</option>
           </select>
           <div style={{display:"flex",justifyContent:"center",gap:"10px"}}>
-            <button style={boton} disabled={cargando}
+            <button style={boton} disabled={cargando||consultando}
               onClick={()=>setActualizar(v=>v+1)}>
               ACTUALIZAR
             </button>
@@ -215,14 +245,19 @@ const ConsultaProductos=()=>{
             </button>
           </div>
         </div>
-        {cargando&&(
+        {(cargando||consultando)&&(
           <p style={{textAlign:"center",fontWeight:"bold"}}>
-            PROCESANDO... {progreso}
+            PROCESANDO... {cargando?"Cargando productos":"Consultando existencia real"}
           </p>
         )}
         {mensaje&&(
           <p style={{textAlign:"center",color:"#B84A4A",fontWeight:"bold"}}>
             {mensaje}
+          </p>
+        )}
+        {errorStock&&(
+          <p style={{textAlign:"center",color:"#B84A4A",fontWeight:"bold"}}>
+            {errorStock}
           </p>
         )}
         <div style={{textAlign:"center",marginBottom:"15px"}}>
@@ -238,6 +273,11 @@ const ConsultaProductos=()=>{
             </span>
           )}
         </div>
+        {!buscar.trim()&&!categoria&&!cargando&&(
+          <p style={{textAlign:"center",fontWeight:"bold"}}>
+            Ingrese un código, descripción o categoría para consultar la existencia real.
+          </p>
+        )}
         <h3 style={{textAlign:"center"}}>LISTADO DE PRODUCTOS</h3>
         <div style={{overflowX:"auto"}}>
           <table border="1" cellPadding="10" style={tablaEstilo}>
@@ -255,7 +295,7 @@ const ConsultaProductos=()=>{
               </tr>
             </thead>
             <tbody>
-              {!cargando&&productosFiltrados.map(p=>{
+              {productosFiltrados.map(p=>{
                 const estado=estadoProducto(p);
                 const precio=p.venta==null||p.venta===""?null:Number(p.venta);
                 const valido=precio!==null&&Number.isFinite(precio)&&precio>=0;
@@ -269,7 +309,7 @@ const ConsultaProductos=()=>{
                     <td>{tasas&&valido?formato(precio*tasas.tasaD/tasas.tasaP,0):"—"}</td>
                     <td>{tasas&&valido?formato(precio*tasas.tasaD):"—"}</td>
                     <td style={{fontWeight:"bold",color:estado.color}}>
-                      {formato(p.stockReal,3)}
+                      {formato(estado.stock,3)}
                     </td>
                     <td style={{fontWeight:"bold",color:estado.color}}>
                       {estado.texto}
@@ -278,7 +318,7 @@ const ConsultaProductos=()=>{
                 );
               })}
               {cargando&&(
-                <tr><td colSpan="9">Consultando productos...</td></tr>
+                <tr><td colSpan="9">Cargando productos...</td></tr>
               )}
               {!cargando&&!productosFiltrados.length&&!mensaje&&(
                 <tr><td colSpan="9">No se encontraron productos.</td></tr>
