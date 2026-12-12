@@ -375,15 +375,17 @@ function Menu() {
           >
             Revisión de Entradas y Salidas
           </button>
+          {localStorage.getItem("rolUsuario")==="ADMINISTRADOR"&&(
           <button
               style={botonSubmenu}
               onClick={async()=>{
-                await registrarAccion("Ingresó a Revisión de Entradas y Salidas");
-                navigate("/revision-inventario");
+                await registrarAccion("Ingresó a Regularización de Entradas y Salidas");
+                navigate("/regularizar-entradas-pedidos");
               }}
             >
-              Revisión de Entradas y Salidas
+              Regularizar Entradas y Salidas
             </button>
+          )}
               <button 
                 style={botonSubmenu}
                 onClick={async() => {
