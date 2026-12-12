@@ -375,6 +375,15 @@ function Menu() {
           >
             Revisión de Entradas y Salidas
           </button>
+          <button
+              style={botonSubmenu}
+              onClick={async()=>{
+                await registrarAccion("Ingresó a Revisión de Entradas y Salidas");
+                navigate("/revision-inventario");
+              }}
+            >
+              Revisión de Entradas y Salidas
+            </button>
               <button 
                 style={botonSubmenu}
                 onClick={async() => {

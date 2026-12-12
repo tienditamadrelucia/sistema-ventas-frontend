@@ -116,6 +116,16 @@ export function recibirDespachoTiendita(id,envioId,datos,fotografias=[]){
 export function corregirFechasDespacho(id,envioId,datos){
   return enviar(`/${id}/despachos/${envioId}/corregir-fechas`,datos,"PATCH");
 }
+// REGULARIZACIÓN DE ENTRADAS DE PEDIDOS
+export function listarRegularizacionPedidos(filtros={}){
+  return solicitar(`/regularizacion${parametros(filtros)}`);
+}
+export function buscarEntradasRegularizacion(id,envioId,articuloId){
+  return solicitar(`/${id}/despachos/${envioId}/regularizacion/${articuloId}/entradas`);
+}
+export function regularizarEntradasPedido(id,envioId,datos){
+  return enviar(`/${id}/despachos/${envioId}/regularizacion`,datos);
+}
 // CONCILIACIÓN DE DIFERENCIAS
 export function conciliarDespachoPedido(id,envioId,datos){
   return enviar(`/${id}/despachos/${envioId}/conciliacion`,datos);

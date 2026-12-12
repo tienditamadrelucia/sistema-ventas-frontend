@@ -57,6 +57,7 @@ import RegistrarPedido from "./pages/RegistrarPedido";
 import ProtectedRoute from "./ProtectedRoute";   // ⭐ IMPORTANTE
 import PedidosMonasterio from "./pages/PedidosMonasterio";
 import PedidosTiendita from "./pages/PedidosTiendita";
+import RegularizarEntradasPedidos from "./pages/RegularizarEntradasPedidos";
 
 function App() { 
 
@@ -169,7 +170,15 @@ function App() {
         <Route path="/registrar-pedido-monasterio" element={<ProtectedRoute><RegistrarPedido key="monasterio" sede="MONASTERIO" /></ProtectedRoute>}/>
         <Route path="/pedidos-monasterio" element={<ProtectedRoute><PedidosMonasterio /></ProtectedRoute>}/>
         <Route path="/pedidos-tiendita" element={<ProtectedRoute><PedidosTiendita /></ProtectedRoute>}/>
-      </Routes>
+        <Route path="/regularizar-entradas-pedidos" element={
+          <ProtectedRoute>
+            {localStorage.getItem("rolUsuario")==="ADMINISTRADOR"&&localStorage.getItem("sede")==="TIENDITA"
+            ?<RegularizarEntradasPedidos/>
+            :<Navigate to={localStorage.getItem("sede")==="MONASTERIO"?"/menu-monasterio":"/menu"} replace/>
+            }
+          </ProtectedRoute>
+        }/>
+        </Routes>
     </BrowserRouter>
   );
 }
