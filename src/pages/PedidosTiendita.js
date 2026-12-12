@@ -6,12 +6,20 @@ import {
   consultarPedido,
   enviarPedidoMonasterio,
   recibirDespachoTiendita,
+  corregirFechasDespacho,
   entregarPedidoCliente,
   cancelarPedido
 } from "../services/pedidosAPI";
 import "./PedidosTiendita.css";
 
 const SEDE = "TIENDITA";
+function fechaHoraPedido(fecha=new Date()){
+  const valor=new Date(fecha);
+  return {
+    fecha:valor.toLocaleDateString("sv-SE",{timeZone:"America/Caracas"}),
+    hora:valor.toLocaleTimeString("es-VE",{timeZone:"America/Caracas",hour:"2-digit",minute:"2-digit",hourCycle:"h23"})
+  };
+}
 
 const CATEGORIAS = [
   "ORNAMENTOS",
@@ -132,7 +140,12 @@ function Fotografias({ fotos = [] }) {
 
 export default function PedidosTiendita() {
   const navigate = useNavigate();
-
+  const esAdministrador=localStorage.getItem("rolUsuario")==="ADMINISTRADOR";
+  const [fechaManual,setFechaManual]=useState(false);
+  const [fechaRecepcion,setFechaRecepcion]=useState("");
+  const [horaRecepcion,setHoraRecepcion]=useState("");
+  const [fechaDespacho,setFechaDespacho]=useState("");
+  const [horaDespacho,setHoraDespacho]=useState("");
   const [pedidos, setPedidos] = useState([]);
   const [pedido, setPedido] = useState(null);
   const [envios, setEnvios] = useState([]);
@@ -221,16 +234,21 @@ export default function PedidosTiendita() {
   // LIMPIAR OPERACIONES
   // =====================================================
 
-  function limpiarOperacion() {
-    setOperacion("");
-    setEnvioSeleccionado(null);
-    setCantidades({});
-    setNotasArticulos({});
-    setObservaciones("");
-    setRecibidoPor("");
-    setMotivo("");
-    setFotografias([]);
-  }
+  function limpiarOperacion(){
+  setOperacion("");
+  setEnvioSeleccionado(null);
+  setCantidades({});
+  setNotasArticulos({});
+  setObservaciones("");
+  setRecibidoPor("");
+  setMotivo("");
+  setFotografias([]);
+  setFechaManual(false);
+  setFechaRecepcion("");
+  setHoraRecepcion("");
+  setFechaDespacho("");
+  setHoraDespacho("");
+}
 
   // =====================================================
   // CONSULTAR DETALLE
@@ -340,23 +358,23 @@ export default function PedidosTiendita() {
   // ABRIR RECEPCIÓN DE DESPACHO
   // =====================================================
 
-  function abrirRecepcion(envio) {
-    if (procesando || envio.estado !== "ENVIADO") return;
-
-    limpiarOperacion();
-    setError("");
-    setMensaje("");
-
-    setEnvioSeleccionado(envio);
-    setOperacion("RECIBIR");
-
-    setCantidades(Object.fromEntries(
-      envio.articulos.map(a => [
-        a.articuloPedidoId,
-        a.cantidadEnviada
-      ])
-    ));
-  }
+  function abrirRecepcion(envio){
+  if(procesando||envio.estado!=="ENVIADO")return;
+  limpiarOperacion();
+  setError("");
+  setMensaje("");
+  const actual=fechaHoraPedido();
+  setFechaRecepcion(actual.fecha);
+  setHoraRecepcion(actual.hora);
+  setEnvioSeleccionado(envio);
+  setOperacion("RECIBIR");
+  setCantidades(Object.fromEntries(
+    envio.articulos.map(a=>[
+      a.articuloPedidoId,
+      a.cantidadEnviada
+    ])
+  ));
+}
 
   // =====================================================
   // ABRIR ENTREGA AL CLIENTE
@@ -454,82 +472,121 @@ export default function PedidosTiendita() {
   // CONFIRMAR RECEPCIÓN DEL DESPACHO
   // =====================================================
 
-  function guardarRecepcion() {
-    setError("");
-
-    try {
-      if (!envioSeleccionado) {
-        throw new Error("Seleccione un despacho.");
+  function guardarRecepcion(){
+  setError("");
+  try{
+    if(!envioSeleccionado)throw new Error("Seleccione un despacho.");
+    const articulos=envioSeleccionado.articulos.map(a=>{
+      const id=a.articuloPedidoId;
+      const valor=cantidades[id];
+      if(valor===""||valor==null)throw new Error(`Indique la cantidad recibida de ${a.descripcion}.`);
+      const n=Number(valor);
+      const maximo=a.cantidadEnviada;
+      const nota=(notasArticulos[id]||"").trim();
+      if(!Number.isFinite(n)||n<0||n>maximo||cantidad(n)!==n){
+        throw new Error(`Cantidad recibida inválida para ${a.descripcion}.`);
       }
-
-      const articulos = envioSeleccionado.articulos.map(a => {
-        const id = a.articuloPedidoId;
-        const valor = cantidades[id];
-
-        if (valor === "" || valor == null) {
-          throw new Error(
-            `Indique la cantidad recibida de ${a.descripcion}.`
-          );
-        }
-
-        const n = Number(valor);
-        const maximo = a.cantidadEnviada;
-        const nota = (notasArticulos[id] || "").trim();
-
-        if (
-          !Number.isFinite(n) ||
-          n < 0 ||
-          n > maximo ||
-          cantidad(n) !== n
-        ) {
-          throw new Error(
-            `Cantidad recibida inválida para ${a.descripcion}.`
-          );
-        }
-
-        if (n < maximo && !nota) {
-          throw new Error(
-            `Indique el motivo del faltante de ${a.descripcion}.`
-          );
-        }
-
-        return {
-          articuloPedidoId: id,
-          cantidadRecibida: n,
-          observaciones: nota
-        };
-      });
-
-      const tieneFaltantes = articulos.some((a, i) =>
-        a.cantidadRecibida <
-        envioSeleccionado.articulos[i].cantidadEnviada
-      );
-
-      const datos = {
-        version: envioSeleccionado.__v,
-        articulos,
-        observaciones: observaciones.trim()
+      if(n<maximo&&!nota)throw new Error(`Indique el motivo del faltante de ${a.descripcion}.`);
+      return {
+        articuloPedidoId:id,
+        cantidadRecibida:n,
+        observaciones:nota
       };
-
-      ejecutar(
-        () => recibirDespachoTiendita(
-          pedido._id,
-          envioSeleccionado._id,
-          datos,
-          fotografias
-        ),
-        tieneFaltantes
-          ? "El despacho presenta faltantes. ¿Confirmar la recepción con novedades?"
-          : "¿Confirmar la recepción completa del despacho?",
-        tieneFaltantes
-          ? "Recepción registrada con novedades."
-          : "Despacho recibido correctamente."
-      );
-
-    } catch (e) {
-      setError(e.message);
+    });
+    const tieneFaltantes=articulos.some((a,i)=>
+      a.cantidadRecibida<envioSeleccionado.articulos[i].cantidadEnviada
+    );
+    const datos={
+      version:envioSeleccionado.__v,
+      articulos,
+      observaciones:observaciones.trim()
+    };
+    if(fechaManual){
+      if(!esAdministrador)throw new Error("Solo la administradora puede modificar la fecha.");
+      if(!fechaRecepcion||!horaRecepcion)throw new Error("Indique la fecha y hora de recepción.");
+      const actual=fechaHoraPedido();
+      if(`${fechaRecepcion}T${horaRecepcion}`>`${actual.fecha}T${actual.hora}`){
+        throw new Error("No puede registrar una recepción con fecha futura.");
+      }
+      datos.fechaRecepcion=fechaRecepcion;
+      datos.horaRecepcion=horaRecepcion;
     }
+    ejecutar(
+      ()=>recibirDespachoTiendita(
+        pedido._id,
+        envioSeleccionado._id,
+        datos,
+        fotografias
+      ),
+      tieneFaltantes
+        ?"El despacho presenta faltantes. ¿Confirmar la recepción con novedades?"
+        :"¿Confirmar la recepción del despacho y generar la entrada de inventario?",
+      tieneFaltantes
+        ?"Recepción registrada con novedades."
+        :"Despacho recibido correctamente."
+    );
+  }catch(e){
+    setError(e.message);
   }
+}
+
+function abrirCorreccionFechas(envio){
+  if(!esAdministrador||procesando||operacion||envio.estado==="CANCELADO")return;
+  limpiarOperacion();
+  setError("");
+  setMensaje("");
+  setEnvioSeleccionado(envio);
+  const despacho=fechaHoraPedido(envio.fechaEnvio);
+  setFechaDespacho(despacho.fecha);
+  setHoraDespacho(despacho.hora);
+  if(envio.fechaRecepcion){
+    const recepcion=fechaHoraPedido(envio.fechaRecepcion);
+    setFechaRecepcion(recepcion.fecha);
+    setHoraRecepcion(recepcion.hora);
+  }
+  setOperacion("CORREGIR_FECHAS");
+}
+function guardarCorreccionFechas(){
+  setError("");
+  try{
+    if(!esAdministrador)throw new Error("Esta operación corresponde a la administradora.");
+    if(!envioSeleccionado)throw new Error("Seleccione un despacho.");
+    if(!fechaDespacho||!horaDespacho)throw new Error("Indique la fecha y hora del despacho.");
+    if(!motivo.trim())throw new Error("Indique el motivo de la corrección.");
+    const actual=fechaHoraPedido();
+    const limite=`${actual.fecha}T${actual.hora}`;
+    const despacho=`${fechaDespacho}T${horaDespacho}`;
+    if(despacho>limite)throw new Error("La fecha del despacho no puede ser futura.");
+    const datos={
+      version:envioSeleccionado.__v,
+      motivo:motivo.trim()
+    };
+    const anteriorDespacho=fechaHoraPedido(envioSeleccionado.fechaEnvio);
+    if(fechaDespacho!==anteriorDespacho.fecha||horaDespacho!==anteriorDespacho.hora){
+      datos.fechaEnvio=fechaDespacho;
+      datos.horaEnvio=horaDespacho;
+    }
+    if(envioSeleccionado.fechaRecepcion){
+      if(!fechaRecepcion||!horaRecepcion)throw new Error("Indique la fecha y hora de recepción.");
+      const recepcion=`${fechaRecepcion}T${horaRecepcion}`;
+      if(recepcion>limite)throw new Error("La fecha de recepción no puede ser futura.");
+      if(recepcion<despacho)throw new Error("La recepción no puede ser anterior al despacho.");
+      const anteriorRecepcion=fechaHoraPedido(envioSeleccionado.fechaRecepcion);
+      if(fechaRecepcion!==anteriorRecepcion.fecha||horaRecepcion!==anteriorRecepcion.hora){
+        datos.fechaRecepcion=fechaRecepcion;
+        datos.horaRecepcion=horaRecepcion;
+      }
+    }
+    if(!datos.fechaEnvio&&!datos.fechaRecepcion)throw new Error("No ha realizado cambios en las fechas.");
+    ejecutar(
+      ()=>corregirFechasDespacho(pedido._id,envioSeleccionado._id,datos),
+      "¿Confirmar la corrección de las fechas? Si corresponde, se trasladarán las entradas automáticas de inventario.",
+      "Fechas corregidas correctamente."
+    );
+  }catch(e){
+    setError(e.message);
+  }
+}
 
   // =====================================================
   // CONFIRMAR ENTREGA AL CLIENTE
@@ -634,26 +691,25 @@ export default function PedidosTiendita() {
   // GUARDAR SEGÚN LA OPERACIÓN SELECCIONADA
   // =====================================================
 
-  function guardarOperacion() {
-    if (procesando) return;
-
-    switch (operacion) {
-      case "RECIBIR":
-        guardarRecepcion();
-        break;
-
-      case "ENTREGAR":
-        guardarEntrega();
-        break;
-
-      case "CANCELAR":
-        guardarCancelacion();
-        break;
-
-      default:
-        setError("Operación no reconocida.");
-    }
+  function guardarOperacion(){
+  if(procesando)return;
+  switch(operacion){
+    case "RECIBIR":
+      guardarRecepcion();
+      break;
+    case "ENTREGAR":
+      guardarEntrega();
+      break;
+    case "CANCELAR":
+      guardarCancelacion();
+      break;
+    case "CORREGIR_FECHAS":
+      guardarCorreccionFechas();
+      break;
+    default:
+      setError("Operación no reconocida.");
   }
+}
 
   // =====================================================
   // DISPONIBILIDAD DE OPERACIONES
@@ -1059,6 +1115,38 @@ const despachosPendientes = directa ? [] : envios.filter(
               <legend>
                 Recepción del despacho N.º {envioSeleccionado.numeroEnvio}
               </legend>
+              <fieldset className="pt-subseccion">
+  <legend>Fecha y hora de recepción</legend>
+  {esAdministrador&&(
+    <label>
+      <input type="checkbox" checked={fechaManual}
+        onChange={e=>{
+          const actual=fechaHoraPedido();
+          setFechaRecepcion(actual.fecha);
+          setHoraRecepcion(actual.hora);
+          setFechaManual(e.target.checked);
+        }}/>
+      {" "}Registrar con otra fecha y hora
+    </label>
+  )}
+  <div className="pt-grid-dos">
+    <label className="pt-campo">
+      Fecha de recepción
+      <input type="date"
+        value={fechaManual?fechaRecepcion:fechaHoraPedido().fecha}
+        max={fechaHoraPedido().fecha}
+        disabled={!esAdministrador||!fechaManual||procesando}
+        onChange={e=>setFechaRecepcion(e.target.value)}/>
+    </label>
+    <label className="pt-campo">
+      Hora de recepción
+      <input type="time"
+        value={fechaManual?horaRecepcion:fechaHoraPedido().hora}
+        disabled={!esAdministrador||!fechaManual||procesando}
+        onChange={e=>setHoraRecepcion(e.target.value)}/>
+    </label>
+  </div>
+</fieldset>
 
               <p>
                 Verifique físicamente las cantidades recibidas.
@@ -1174,7 +1262,7 @@ const despachosPendientes = directa ? [] : envios.filter(
                   onClick={guardarOperacion}
                 >
                   {procesando
-                    ? "GUARDANDO..."
+                    ? "PROCESANDO..."
                     : "CONFIRMAR RECEPCIÓN"}
                 </button>
 
@@ -1187,6 +1275,67 @@ const despachosPendientes = directa ? [] : envios.filter(
               </div>
             </fieldset>
           )}
+
+          {/* CORRECCIÓN ADMINISTRATIVA DE FECHAS */}
+{esAdministrador&&operacion==="CORREGIR_FECHAS"&&envioSeleccionado&&(
+  <fieldset className="pt-seccion" disabled={procesando}>
+    <legend>Corregir fechas del despacho N.º {envioSeleccionado.numeroEnvio}</legend>
+    <p className="pt-aviso">
+      Esta operación corregirá las fechas del pedido y trasladará,
+      cuando corresponda, las entradas automáticas de inventario.
+      No modificará las cantidades ni los precios.
+    </p>
+    <fieldset className="pt-subseccion">
+      <legend>Fecha y hora del despacho</legend>
+      <p><strong>Fecha registrada:</strong> {fechaTexto(envioSeleccionado.fechaEnvio)}</p>
+      <div className="pt-grid-dos">
+        <label className="pt-campo">
+          Fecha correcta
+          <input type="date" value={fechaDespacho}
+            max={fechaHoraPedido().fecha}
+            onChange={e=>setFechaDespacho(e.target.value)}/>
+        </label>
+        <label className="pt-campo">
+          Hora correcta
+          <input type="time" value={horaDespacho}
+            onChange={e=>setHoraDespacho(e.target.value)}/>
+        </label>
+      </div>
+    </fieldset>
+    {envioSeleccionado.fechaRecepcion&&(
+      <fieldset className="pt-subseccion">
+        <legend>Fecha y hora de recepción</legend>
+        <p><strong>Fecha registrada:</strong> {fechaTexto(envioSeleccionado.fechaRecepcion)}</p>
+        <div className="pt-grid-dos">
+          <label className="pt-campo">
+            Fecha correcta
+            <input type="date" value={fechaRecepcion}
+              max={fechaHoraPedido().fecha}
+              onChange={e=>setFechaRecepcion(e.target.value)}/>
+          </label>
+          <label className="pt-campo">
+            Hora correcta
+            <input type="time" value={horaRecepcion}
+              onChange={e=>setHoraRecepcion(e.target.value)}/>
+          </label>
+        </div>
+      </fieldset>
+    )}
+    <label className="pt-campo">
+      Motivo de la corrección (obligatorio)
+      <textarea rows="3" value={motivo} maxLength={500}
+        onChange={e=>setMotivo(e.target.value)}/>
+    </label>
+    <div className="pt-acciones">
+      <button className="pt-boton" onClick={guardarOperacion} disabled={procesando}>
+        {procesando?"Procesando...":"GUARDAR CORRECCIÓN"}
+      </button>
+      <button className="pt-volver" onClick={limpiarOperacion} disabled={procesando}>
+        CANCELAR
+      </button>
+    </div>
+  </fieldset>
+)}
 
           {/* ENTREGA AL CLIENTE */}
 
@@ -1282,7 +1431,7 @@ const despachosPendientes = directa ? [] : envios.filter(
                   onClick={guardarOperacion}
                 >
                   {procesando
-                    ? "GUARDANDO..."
+                    ? "PROCESANDO..."
                     : "CONFIRMAR ENTREGA AL CLIENTE"}
                 </button>
 
@@ -1471,6 +1620,15 @@ const despachosPendientes = directa ? [] : envios.filter(
                         ? "Faltante conciliado por el Monasterio."
                         : "Recepción con faltantes pendientes de conciliación por el Monasterio."}
                     </p>
+                  )}
+
+                  {esAdministrador&&!operacion&&pedido.estado!=="CANCELADO"&&envio.estado!=="CANCELADO"&&(
+                    <div className="pt-acciones">
+                      <button className="pt-boton" disabled={procesando}
+                          onClick={()=>abrirCorreccionFechas(envio)}>
+                        CORREGIR FECHAS
+                      </button>
+                    </div>
                   )}
 
                   {activo &&

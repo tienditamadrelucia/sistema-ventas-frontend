@@ -9,6 +9,13 @@ import {
 import "./PedidosMonasterio.css";
 
 const SEDE = "MONASTERIO";
+function fechaHoraActualPedido(){
+  const ahora=new Date();
+  return {
+    fecha:ahora.toLocaleDateString("sv-SE",{timeZone:"America/Caracas"}),
+    hora:ahora.toLocaleTimeString("es-VE",{timeZone:"America/Caracas",hour:"2-digit",minute:"2-digit",hourCycle:"h23"})
+  };
+}
 const CATEGORIAS = ["ORNAMENTOS", "MANUALIDADES", "GRANJA", "COMIDAS"];
 const FINALIZADOS = ["ENTREGADO", "CANCELADO"];
 const ESTADOS = {
@@ -98,6 +105,7 @@ function Fotografias({ fotos = [] }) {
 
 export default function PedidosMonasterio() {
   const navigate=useNavigate();
+  const esAdministrador=localStorage.getItem("rolUsuario")==="ADMINISTRADOR";
   const location=useLocation();
   const pedidoId=location.state?.pedidoId;
   const [pedidos, setPedidos] = useState([]);
@@ -109,6 +117,9 @@ export default function PedidosMonasterio() {
   const [pagina, setPagina] = useState(1);
   const [totalPaginas, setTotalPaginas] = useState(1);
   const [operacion, setOperacion] = useState("");
+  const [fechaDespacho,setFechaDespacho]=useState("");
+  const [horaDespacho,setHoraDespacho]=useState("");
+  const [fechaManual,setFechaManual]=useState(false);
   const [cantidades, setCantidades] = useState({});
   const [notasArticulos, setNotasArticulos] = useState({});
   const [observaciones, setObservaciones] = useState("");
@@ -149,14 +160,17 @@ export default function PedidosMonasterio() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [categoria, estado]);
 
-  function limpiarOperacion() {
-    setOperacion("");
-    setCantidades({});
-    setNotasArticulos({});
-    setObservaciones("");
-    setRecibidoPor("");
-    setFotografias([]);
-  }
+  function limpiarOperacion(){
+  setOperacion("");
+  setCantidades({});
+  setNotasArticulos({});
+  setObservaciones("");
+  setRecibidoPor("");
+  setFotografias([]);
+  setFechaDespacho("");
+  setHoraDespacho("");
+  setFechaManual(false);
+}
   async function cargarDetalle(id) {
     const datos = await consultarPedido(id, SEDE);
     setPedido(datos.pedido);
@@ -216,19 +230,22 @@ export default function PedidosMonasterio() {
       "Pedido recibido correctamente."
     );
   }
-  function abrirOperacion() {
-    limpiarOperacion();
-    setError("");
-    setMensaje("");
-    const directa = pedido.lugarEntrega === "RUBIO";
-    setOperacion(directa ? "ENTREGAR" : "DESPACHAR");
-    setCantidades(Object.fromEntries(
-      pedido.articulos.map(a => [
-        a._id,
-        diferencia(a.cantidad, directa ? a.cantidadEntregada : a.cantidadEnviada)
-      ])
-    ));
-  }
+  function abrirOperacion(){
+  limpiarOperacion();
+  setError("");
+  setMensaje("");
+  const directa=pedido.lugarEntrega==="RUBIO";
+  const actual=fechaHoraActualPedido();
+  setFechaDespacho(actual.fecha);
+  setHoraDespacho(actual.hora);
+  setOperacion(directa?"ENTREGAR":"DESPACHAR");
+  setCantidades(Object.fromEntries(
+    pedido.articulos.map(a=>[
+      a._id,
+      diferencia(a.cantidad,directa?a.cantidadEntregada:a.cantidadEnviada)
+    ])
+  ));
+}
   function cambiarCantidad(id, valor) {
     setCantidades(anterior => ({ ...anterior, [id]: valor }));
   }
@@ -275,36 +292,46 @@ export default function PedidosMonasterio() {
     if (!resultado.length) throw new Error("Ingrese las cantidades que desea despachar.");
     return resultado;
   }
-  function guardarOperacion() {
-    setError("");
-    try {
-      const articulos = obtenerArticulosOperacion();
-      const directa = pedido.lugarEntrega === "RUBIO";
-      const datos = {
-        version: pedido.__v, articulos,
-        observaciones: observaciones.trim()
-      };
-      if (directa) {
-        if (!recibidoPor.trim()) throw new Error("Indique quién recibe el pedido.");
-        ejecutar(
-          () => entregarPedidoCliente(pedido._id, {
-            ...datos, recibidoPor: recibidoPor.trim()
-          }, SEDE),
-          "¿Confirmar la entrega del pedido al cliente?",
-          "Entrega al cliente registrada correctamente."
-        );
-      } else {
-        if (!fotografias.length) throw new Error("Adjunte al menos una fotografía del despacho.");
-        ejecutar(
-          () => despacharPedidoTiendita(pedido._id, datos, fotografias),
-          "¿Confirmar el despacho del pedido hacia la Tiendita?",
-          "Despacho registrado correctamente."
-        );
+  function guardarOperacion(){
+  setError("");
+  try{
+    const articulos=obtenerArticulosOperacion();
+    const directa=pedido.lugarEntrega==="RUBIO";
+    const datos={
+      version:pedido.__v,
+      articulos,
+      observaciones:observaciones.trim()
+    };
+    if(directa){
+      if(!recibidoPor.trim())throw new Error("Indique quién recibe el pedido.");
+      ejecutar(
+        ()=>entregarPedidoCliente(pedido._id,{
+          ...datos,recibidoPor:recibidoPor.trim()
+        },SEDE),
+        "¿Confirmar la entrega del pedido al cliente?",
+        "Entrega al cliente registrada correctamente."
+      );
+    }else{
+      if(fechaManual){
+        if(!fechaDespacho||!horaDespacho)throw new Error("Indique la fecha y hora del despacho.");
+        const actual=fechaHoraActualPedido();
+        if(`${fechaDespacho}T${horaDespacho}`>`${actual.fecha}T${actual.hora}`){
+          throw new Error("No puede registrar un despacho con fecha futura.");
+        }
+        datos.fechaEnvio=fechaDespacho;
+        datos.horaEnvio=horaDespacho;
       }
-    } catch (e) {
-      setError(e.message);
+      if(!fotografias.length)throw new Error("Adjunte al menos una fotografía del despacho.");
+      ejecutar(
+        ()=>despacharPedidoTiendita(pedido._id,datos,fotografias),
+        "¿Confirmar el despacho del pedido hacia la Tiendita?",
+        "Despacho registrado correctamente."
+      );
     }
+  }catch(e){
+    setError(e.message);
   }
+}
   function envioConciliado(envio) {
     return (pedido?.historial || []).some(h =>
       h.accion === "CONCILIACION_DESPACHO" &&
@@ -565,6 +592,40 @@ export default function PedidosMonasterio() {
           {["DESPACHAR", "ENTREGAR"].includes(operacion) && (
             <fieldset className="pm-seccion pm-seccion-amplia" disabled={procesando}>
               <legend>{directa ? "Despachar al cliente" : "Despachar pedido a la Tiendita"}</legend>
+              {!directa&&(
+  <fieldset className="pm-subseccion">
+    <legend>Fecha y hora del despacho</legend>
+    {esAdministrador&&(
+      <label>
+        <input type="checkbox" checked={fechaManual}
+          onChange={e=>{
+            const actual=fechaHoraActualPedido();
+            setFechaDespacho(actual.fecha);
+            setHoraDespacho(actual.hora);
+            setFechaManual(e.target.checked);
+          }}/>
+        {" "}Registrar con otra fecha y hora
+      </label>
+    )}
+    <div className="pm-grid-dos">
+      <label className="pm-campo">
+        Fecha del despacho
+        <input type="date"
+          value={fechaManual?fechaDespacho:fechaHoraActualPedido().fecha}
+          max={fechaHoraActualPedido().fecha}
+          disabled={!esAdministrador||!fechaManual||procesando}
+          onChange={e=>setFechaDespacho(e.target.value)}/>
+      </label>
+      <label className="pm-campo">
+        Hora del despacho
+        <input type="time"
+          value={fechaManual?horaDespacho:fechaHoraActualPedido().hora}
+          disabled={!esAdministrador||!fechaManual||procesando}
+          onChange={e=>setHoraDespacho(e.target.value)}/>
+      </label>
+    </div>
+  </fieldset>
+)}
               <p>
                 Verifique las cantidades que desea {directa ? "entregar" : "despachar"}.
                 Puede modificarlas si realiza una {directa ? "entrega" : "operación"} parcial.
@@ -640,7 +701,7 @@ export default function PedidosMonasterio() {
               )}
               <div className="pm-acciones">
                 <button className="pm-boton" onClick={guardarOperacion}>
-                  {procesando ? "GUARDANDO..." : directa ? "CONFIRMAR ENTREGA" : "CONFIRMAR DESPACHO"}
+                  {procesando ? "Procesando..." : directa ? "CONFIRMAR ENTREGA" : "CONFIRMAR DESPACHO"}
                 </button>
                 <button className="pm-volver" onClick={limpiarOperacion}>CANCELAR</button>
               </div>
