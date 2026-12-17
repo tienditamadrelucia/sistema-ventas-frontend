@@ -8,7 +8,7 @@ import {
   crearClaveDocumento,cargarDocumentos,crearDocumentoInventario,
   agregarArticuloInventario,modificarCantidadArticuloInventario,
   eliminarArticuloInventario,eliminarDocumentoInventario
-} from "../services/documentosInventarioAPI";
+} from "../services/documentosInventario";
 import {registrarAccion} from "../utils/registrarAccion";
 import {obtenerFechaVenezuela} from "../utils/fechaVenezuela";
 
