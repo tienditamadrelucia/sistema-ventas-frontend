@@ -372,6 +372,62 @@ async function iniciar(accion,datos,id){
   await ejecutar(solicitud);
 }
 
+async function guardar(confirmarDuplicado=false){
+  if(bloqueado||cargando)return;
+  setError("");
+  if(!formulario.fecha||formulario.fecha>hoy||!formulario.motivo){
+    setError("Seleccione una fecha válida y el motivo del documento.");
+    return;
+  }
+  const detalles=[];
+  const usados=new Set();
+  for(const fila of filas){
+    const cantidad=Number(String(fila.cantidad).replace(",","."));
+    const producto=productos.find(p=>String(p._id)===String(fila.productoId));
+    if(!fila.categoria||!producto||String(producto.categoria)!==String(fila.categoria)||!Number.isFinite(cantidad)||cantidad<=0){
+      setError("Complete categoría, producto y cantidad mayor que cero en todos los artículos.");
+      return;
+    }
+    if(usados.has(producto._id)){
+      setError("Hay un producto repetido. Reúna la cantidad en una sola fila.");
+      return;
+    }
+    usados.add(producto._id);
+    detalles.push({productoId:producto._id,cantidad});
+  }
+  if(tipoInicial==="ENTRADA"){
+    try{
+      const datos=await cargarDocumentos({
+        sede:sedeSesion,tipo:"ENTRADA",estado:"TODOS",
+        desde:formulario.fecha,hasta:formulario.fecha,page:1,limit:100
+      });
+      const existente=(datos.documentos||[]).find(doc=>doc.motivo===formulario.motivo);
+      if(existente){
+        await verDocumento(existente._id);
+        setError(`Ya existe la entrada ${existente.referencia}. Utilice AGREGAR ARTÍCULO o MODIFICAR en el detalle. Los artículos del formulario superior todavía no se han guardado.`);
+        return;
+      }
+    }catch(e){
+      setError(e.message);
+      return;
+    }
+  }
+  let motivoRepeticion="";
+  if(confirmarDuplicado){
+    const respuesta=window.prompt("Indique por qué corresponde registrar otro documento similar:");
+    if(respuesta===null)return;
+    motivoRepeticion=respuesta.trim();
+    if(!motivoRepeticion){
+      setError("Indique el motivo del registro similar.");
+      return;
+    }
+  }
+  await iniciar("GUARDAR",{
+    ...formulario,tipo:tipoInicial,sede:sedeSesion,detalles,
+    ...(confirmarDuplicado?{confirmarPosibleDuplicado:true,motivoRepeticion}:{})
+  });
+}
+
   async function verDocumento(id){
     if(ocupadoRef.current||procesando)return;
     ocupadoRef.current=true;
