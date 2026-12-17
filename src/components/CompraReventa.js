@@ -14,7 +14,9 @@ function ConfirmarOrdenVentas({alerta,esMonasterio,colorPrincipal,colorTabla,pro
   const [motivo,setMotivo]=useState("");
   const [error,setError]=useState("");
   const ventana=useRef(null);
-  const colorTexto=esMonasterio?"white":"black";
+  const colorEncabezado=esMonasterio?"#B8862D":"#84B09C";
+  const colorGuardar=esMonasterio?"#5A2D16":"#84B09C";
+  const colorTexto="#FFFFFF";
   useEffect(()=>{
     const anterior=document.activeElement;
     ventana.current?.focus();
@@ -35,8 +37,18 @@ function ConfirmarOrdenVentas({alerta,esMonasterio,colorPrincipal,colorTabla,pro
       }
     }
   };
-  const boton={padding:"9px 14px",border:"1px solid #ccc",borderRadius:6,
-    background:colorPrincipal,color:colorTexto,fontFamily:"Arial Black, Arial, sans-serif",cursor:"pointer",fontSize:12};
+
+  const boton={
+  padding:"9px 14px",
+  border:"1px solid #CCCCCC",
+  borderRadius:6,
+  background:colorEncabezado,
+  color:"#FFFFFF",
+  fontFamily:"Arial Black, Arial, sans-serif",
+  cursor:"pointer",
+  fontSize:12
+};
+
   const celda={border:"1px solid #ccc",padding:7,textAlign:"center"};
   const todos=orden=>{
     if(procesando||(orden==="POSTERIOR"&&!alerta.esAdministrador))return;
@@ -61,7 +73,16 @@ function ConfirmarOrdenVentas({alerta,esMonasterio,colorPrincipal,colorTabla,pro
     <div style={{position:"fixed",inset:0,zIndex:99999,background:"rgba(0,0,0,.55)",display:"flex",alignItems:"center",justifyContent:"center",padding:15}}>
       <div ref={ventana} role="dialog" aria-modal="true" aria-labelledby="compra-orden-titulo" tabIndex={-1} onKeyDown={teclado}
         style={{width:"100%",maxWidth:850,maxHeight:"calc(100vh - 30px)",overflow:"auto",background:"white",color:"black",borderRadius:10,boxShadow:"0 5px 25px rgba(0,0,0,.25)",fontFamily:"Arial"}}>
-        <h3 id="compra-orden-titulo" style={{background:colorPrincipal,color:colorTexto,padding:15,margin:0,position:"sticky",top:0,textAlign:"center"}}>
+        <h3 id="compra-orden-titulo"
+          style={{
+          background:colorEncabezado,
+          color:colorTexto,
+          padding:15,
+          margin:0,
+          position:"sticky",
+          top:0,
+          textAlign:"center"
+        }}>
           CONFIRMAR ORDEN DE LAS VENTAS
         </h3>
         <div style={{padding:18}}>
@@ -105,10 +126,16 @@ function ConfirmarOrdenVentas({alerta,esMonasterio,colorPrincipal,colorTabla,pro
           </label>
           {error&&<p role="alert" style={{color:"#B22222",fontWeight:"bold"}}>{error}</p>}
           <div style={{display:"flex",justifyContent:"center",gap:10,flexWrap:"wrap",marginTop:15}}>
-            <button type="button" disabled={procesando} style={boton} onClick={confirmar}>
+            <button type="button" disabled={procesando}
+              style={{...boton,background:colorGuardar}}
+              onClick={confirmar}>
               {procesando?"PROCESANDO...":"CONFIRMAR Y GUARDAR COMPRA"}
             </button>
-            <button type="button" disabled={procesando} style={{...boton,background:"#84868A",color:"white"}} onClick={onCancelar}>CANCELAR</button>
+            <button type="button" disabled={procesando}
+                style={{...boton,background:colorPrincipal}}
+                onClick={onCancelar}>
+              CANCELAR
+            </button>
           </div>
         </div>
       </div>
