@@ -23,6 +23,12 @@ async function solicitar(ruta="",opciones={}){
     const error=new Error(data?.error||data?.mensaje||`No se pudo completar la solicitud. HTTP ${res.status}`);
     error.status=res.status;
     error.definitivo=Boolean(data&&[400,401,403,404,409,422,423].includes(res.status));
+    // INFORMACIÓN DE POSIBLES ENTRADAS DUPLICADAS
+    error.codigo=data?.codigo;
+    error.coincidencias=Array.isArray(data?.coincidencias)?data.coincidencias:[];
+    error.revisionDuplicidad=data?.revisionDuplicidad||error.coincidencias[0]?.revisionDuplicidad;
+    error.requiereAutorizacion=data?.requiereAutorizacion===true;
+    error.esAdministrador=data?.esAdministrador===true;
     throw error;
   }
   return data;

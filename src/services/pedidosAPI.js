@@ -18,8 +18,13 @@ async function solicitar(ruta="",opciones={}){
       res.status===401?"Debe iniciar sesión nuevamente.":
       `No se pudo completar la operación. HTTP ${res.status}`;
     const error=new Error(mensaje);
-    error.status=res.status;
-    throw error;
+error.status=res.status;
+error.codigo=datos?.codigo;
+error.coincidencias=Array.isArray(datos?.coincidencias)?datos.coincidencias:[];
+error.revisionDuplicidad=datos?.revisionDuplicidad;
+error.requiereAutorizacion=datos?.requiereAutorizacion===true;
+error.esAdministrador=datos?.esAdministrador===true;
+throw error;
   }
   return datos;
 }

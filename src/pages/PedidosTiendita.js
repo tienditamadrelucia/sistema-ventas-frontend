@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React,{useState,useEffect,useRef} from "react";
 import { useNavigate } from "react-router-dom";
 import Encabezado from "../components/Encabezado";
 import {
@@ -138,6 +138,183 @@ function Fotografias({ fotos = [] }) {
   );
 }
 
+// REVISIÓN DE POSIBLES ENTRADAS DUPLICADAS
+function AlertaDuplicidadPedido({alerta,procesando,error,onCerrar,onAutorizar}){
+  const dialogo=useRef(null);
+  const [decisiones,setDecisiones]=useState({});
+  const [motivo,setMotivo]=useState("");
+  const [errorLocal,setErrorLocal]=useState("");
+  useEffect(()=>{
+    const anterior=document.activeElement;
+    dialogo.current?.focus();
+    return ()=>{if(anterior?.isConnected)anterior.focus();};
+  },[]);
+  useEffect(()=>{
+    if(procesando)dialogo.current?.focus();
+  },[procesando]);
+  function controlarTeclado(e){
+    if(e.key==="Escape"){
+      e.preventDefault();
+      if(!procesando)onCerrar();
+      return;
+    }
+    if(e.key!=="Tab")return;
+    const controles=Array.from(dialogo.current.querySelectorAll(
+      "button:not(:disabled),select:not(:disabled),textarea:not(:disabled)"
+    ));
+    if(!controles.length){e.preventDefault();return;}
+    const primero=controles[0],ultimo=controles[controles.length-1];
+    if(e.shiftKey&&(document.activeElement===primero||document.activeElement===dialogo.current)){
+      e.preventDefault();ultimo.focus();
+    }else if(!e.shiftKey&&(document.activeElement===ultimo||document.activeElement===dialogo.current)){
+      e.preventDefault();primero.focus();
+    }
+  }
+  const grupos=Array.from(alerta.coincidencias.reduce((mapa,c)=>{
+    const id=String(c.articuloPedidoId);
+    const lista=mapa.get(id)||[];
+    lista.push(c);
+    mapa.set(id,lista);
+    return mapa;
+  },new Map()).entries());
+  function confirmar(){
+    if(procesando||!alerta.esAdministrador)return;
+    setErrorLocal("");
+    if(!motivo.trim()){
+      setErrorLocal("Indique el motivo de la autorización.");
+      return;
+    }
+    const articulos=[];
+    const usadas=new Set();
+    for(const [id,lista] of grupos){
+      const valor=decisiones[id];
+      if(valor==="GENERAR"){
+        articulos.push({articuloPedidoId:id,accion:"GENERAR"});
+      }else if(valor?.startsWith("VINCULAR:")){
+        const entradaId=valor.slice(9);
+        if(usadas.has(entradaId)||!lista.some(c=>c.candidataVinculacion&&c.entradaId===entradaId)){
+          setErrorLocal("Cada entrada existente solo puede vincularse a un artículo compatible.");
+          return;
+        }
+        usadas.add(entradaId);
+        articulos.push({articuloPedidoId:id,accion:"VINCULAR",entradaId});
+      }else{
+        setErrorLocal("Seleccione una decisión para cada artículo.");
+        return;
+      }
+    }
+    if(!alerta.revision||!articulos.length){
+      setErrorLocal("No se pudo identificar la revisión. Cierre y consulte nuevamente.");
+      return;
+    }
+    onAutorizar({
+      confirmar:true,
+      motivo:motivo.trim(),
+      revision:alerta.revision,
+      articulos
+    });
+  }
+  return (
+    <div className="pt-fondo-duplicidad">
+      <div ref={dialogo} className="pt-duplicidad" role="dialog" aria-modal="true"
+        aria-labelledby="pt-titulo-duplicidad" tabIndex={-1} onKeyDown={controlarTeclado}>
+        <h3 id="pt-titulo-duplicidad" className="pt-titulo-duplicidad">
+          POSIBLE ENTRADA DUPLICADA
+        </h3>
+        <div className="pt-contenido-duplicidad">
+          <p>
+            <strong>La recepción no se ha guardado.</strong> Revise las entradas registradas antes de continuar.
+          </p>
+          {grupos.map(([id,lista])=>(
+            <fieldset className="pt-subseccion" key={id} disabled={procesando}>
+              <legend>{lista[0].codigo} - {lista[0].descripcion}</legend>
+              <p><strong>Cantidad recibida:</strong> {lista[0].cantidadSolicitada}</p>
+              <div className="pt-tabla-contenedor">
+                <table className="pt-tabla">
+                  <thead>
+                    <tr>
+                      <th>Entrada</th>
+                      <th>Fecha</th>
+                      <th>Cantidad registrada</th>
+                      <th>Estado</th>
+                      <th>Vinculación</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {lista.map(c=>(
+                      <tr key={c.entradaId}>
+                        <td>{c.referencia||"Sin documento"}</td>
+                        <td>{String(c.fecha||"").slice(0,10).split("-").reverse().join("/")||"—"}</td>
+                        <td>{c.cantidadRegistrada}</td>
+                        <td>{c.cerrada?"CERRADA":c.verificada?"VERIFICADA":c.estado||"Sin documento"}</td>
+                        <td>{c.candidataVinculacion?"Compatible":"Requiere revisión"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {alerta.esAdministrador&&(
+                <label className="pt-campo">
+                  Decisión administrativa
+                  <select value={decisiones[id]||""} onChange={e=>{
+                    setDecisiones(anterior=>({...anterior,[id]:e.target.value}));
+                    setErrorLocal("");
+                  }}>
+                    <option value="">Seleccione una opción</option>
+                    {lista.filter(c=>c.candidataVinculacion).map(c=>(
+                      <option key={c.entradaId} value={`VINCULAR:${c.entradaId}`}
+                        disabled={Object.entries(decisiones).some(([otro,valor])=>
+                          otro!==id&&valor===`VINCULAR:${c.entradaId}`
+                        )}>
+                        VINCULAR {c.referencia} — {c.cantidadRegistrada}
+                      </option>
+                    ))}
+                    <option value="GENERAR">
+                      GENERAR NUEVA ENTRADA (mercancía adicional)
+                    </option>
+                  </select>
+                </label>
+              )}
+            </fieldset>
+          ))}
+          {alerta.esAdministrador?(
+            <>
+              <p className="pt-aviso">
+                Vincular no aumenta el inventario. Genere otra entrada únicamente si corresponde a mercancía distinta.
+              </p>
+              <label className="pt-campo">
+                Motivo de la autorización
+                <textarea rows="3" maxLength={500} value={motivo} disabled={procesando}
+                  onChange={e=>{
+                    setMotivo(e.target.value);
+                    setErrorLocal("");
+                  }}/>
+              </label>
+            </>
+          ):(
+            <p className="pt-aviso">
+              Solicite a la administradora que revise la recepción. No puede generar ni vincular estas entradas desde su usuario.
+            </p>
+          )}
+          {(errorLocal||error)&&(
+            <p role="alert" className="pt-error">{errorLocal||error}</p>
+          )}
+          <div className="pt-acciones">
+            {alerta.esAdministrador&&(
+              <button type="button" className="pt-boton" disabled={procesando} onClick={confirmar}>
+                {procesando?"PROCESANDO...":"AUTORIZAR RECEPCIÓN"}
+              </button>
+            )}
+            <button type="button" className="pt-cancelar" disabled={procesando} onClick={onCerrar}>
+              {alerta.esAdministrador?"CANCELAR":"CERRAR"}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function PedidosTiendita() {
   const navigate = useNavigate();
   const esAdministrador=localStorage.getItem("rolUsuario")==="ADMINISTRADOR";
@@ -166,6 +343,9 @@ export default function PedidosTiendita() {
   const [fotografias, setFotografias] = useState([]);
 
   const [procesando, setProcesando] = useState(false);
+  const operacionEnCurso=useRef(false);
+  const [duplicidad,setDuplicidad]=useState(null);
+  const [errorDuplicidad,setErrorDuplicidad]=useState("");
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState("");
   const [mensaje, setMensaje] = useState("");
@@ -235,6 +415,8 @@ export default function PedidosTiendita() {
   // =====================================================
 
   function limpiarOperacion(){
+  setDuplicidad(null);
+  setErrorDuplicidad("");  
   setOperacion("");
   setEnvioSeleccionado(null);
   setCantidades({});
@@ -297,47 +479,34 @@ export default function PedidosTiendita() {
   // EJECUTAR OPERACIONES
   // =====================================================
 
-  async function ejecutar(accion, confirmacion, exito) {
-    if (procesando || !pedido) return;
-
-    if (
-      confirmacion &&
-      !window.confirm(confirmacion)
-    ) return;
-
-    const id = pedido._id;
-
-    setProcesando(true);
-    setError("");
-    setMensaje("");
-
-    let guardado = false;
-
-    try {
-      await accion();
-
-      guardado = true;
-
-      limpiarOperacion();
-      setMensaje(exito);
-
-      await cargarDetalle(id);
-      await cargarPedidos(pagina);
-
-    } catch (e) {
-      if (guardado) {
-        setError(
-          "La operación fue guardada, pero no se pudo actualizar la pantalla. Vuelva a consultar el pedido."
-        );
-
-        setPedido(null);
-      } else {
-        setError(e.message);
-      }
-    } finally {
-      setProcesando(false);
+  async function ejecutar(accion,confirmacion,exito,alError){
+  if(operacionEnCurso.current||procesando||!pedido)return;
+  if(confirmacion&&!window.confirm(confirmacion))return;
+  const id=pedido._id;
+  operacionEnCurso.current=true;
+  setProcesando(true);
+  setError("");
+  setMensaje("");
+  let guardado=false;
+  try{
+    await accion();
+    guardado=true;
+    limpiarOperacion();
+    setMensaje(exito);
+    await cargarDetalle(id);
+    await cargarPedidos(pagina);
+  }catch(e){
+    if(guardado){
+      setError("La operación fue guardada, pero no se pudo actualizar la pantalla. Vuelva a consultar el pedido.");
+      setPedido(null);
+    }else if(!alError||!alError(e)){
+      setError(e.message);
     }
+  }finally{
+    operacionEnCurso.current=false;
+    setProcesando(false);
   }
+}
 
   // =====================================================
   // ENVIAR PEDIDO AL MONASTERIO
@@ -473,6 +642,7 @@ export default function PedidosTiendita() {
   // =====================================================
 
   function guardarRecepcion(){
+  if(procesando||operacionEnCurso.current||duplicidad)return;
   setError("");
   try{
     if(!envioSeleccionado)throw new Error("Seleccione un despacho.");
@@ -511,23 +681,60 @@ export default function PedidosTiendita() {
       datos.fechaRecepcion=fechaRecepcion;
       datos.horaRecepcion=horaRecepcion;
     }
-    ejecutar(
-      ()=>recibirDespachoTiendita(
-        pedido._id,
-        envioSeleccionado._id,
-        datos,
-        fotografias
-      ),
+    enviarRecepcion({
+      pedidoId:pedido._id,
+      envioId:envioSeleccionado._id,
+      datos,
+      fotografias:[...fotografias],
       tieneFaltantes
-        ?"El despacho presenta faltantes. ¿Confirmar la recepción con novedades?"
-        :"¿Confirmar la recepción del despacho y generar la entrada de inventario?",
-      tieneFaltantes
-        ?"Recepción registrada con novedades."
-        :"Despacho recibido correctamente."
-    );
+    });
   }catch(e){
     setError(e.message);
   }
+}
+// CONSERVAR LA RECEPCIÓN MIENTRAS SE RESUELVE LA DUPLICIDAD
+function enviarRecepcion(solicitud,autorizacion=null){
+  if(procesando||operacionEnCurso.current)return;
+  if(!pedido||String(pedido._id)!==String(solicitud.pedidoId)||
+    String(envioSeleccionado?._id)!==String(solicitud.envioId))return;
+  setErrorDuplicidad("");
+  const datos=autorizacion
+    ?{...solicitud.datos,autorizacionDuplicidad:autorizacion}
+    :solicitud.datos;
+  ejecutar(
+    ()=>recibirDespachoTiendita(solicitud.pedidoId,solicitud.envioId,datos,solicitud.fotografias),
+    autorizacion?"":solicitud.tieneFaltantes
+      ?"El despacho presenta faltantes. ¿Confirmar la recepción con novedades?"
+      :"¿Confirmar la recepción del despacho y generar la entrada de inventario?",
+    solicitud.tieneFaltantes
+      ?"Recepción registrada con novedades."
+      :"Despacho recibido correctamente.",
+    e=>{
+      if(e.codigo==="POSIBLE_DUPLICIDAD_PEDIDO"&&Array.isArray(e.coincidencias)&&e.coincidencias.length){
+        setDuplicidad({
+          solicitud,
+          coincidencias:e.coincidencias,
+          revision:e.revisionDuplicidad,
+          esAdministrador:e.esAdministrador===true
+        });
+        return true;
+      }
+      if(autorizacion){
+        setErrorDuplicidad(e.message);
+        return true;
+      }
+      return false;
+    }
+  );
+}
+function cerrarDuplicidad(){
+  if(procesando||operacionEnCurso.current)return;
+  setDuplicidad(null);
+  setErrorDuplicidad("");
+}
+function autorizarRecepcion(autorizacion){
+  if(!duplicidad?.esAdministrador||procesando||operacionEnCurso.current)return;
+  enviarRecepcion(duplicidad.solicitud,autorizacion);
 }
 
 function abrirCorreccionFechas(envio){
@@ -1704,10 +1911,18 @@ const despachosPendientes = directa ? [] : envios.filter(
         </>
       )}
 
-      {procesando && (
-        <p className="pt-centrado">
-          Procesando operación...
-        </p>
+      {duplicidad&&(
+        <AlertaDuplicidadPedido
+          key={duplicidad.revision||"duplicidad"}
+          alerta={duplicidad}
+          procesando={procesando}
+          error={errorDuplicidad}
+          onCerrar={cerrarDuplicidad}
+          onAutorizar={autorizarRecepcion}
+        />
+      )}
+      {procesando&&(
+        <p className="pt-centrado">Procesando operación...</p>
       )}
     </div>
   );

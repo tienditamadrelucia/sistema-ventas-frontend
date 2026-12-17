@@ -358,3 +358,63 @@
     justify-content: flex-start;
   }
 }
+
+/* VENTANA DE POSIBLE ENTRADA DUPLICADA */
+.pt-fondo-duplicidad{
+  position:fixed;
+  inset:0;
+  z-index:9000;
+  background:rgba(0,0,0,.55);
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:15px;
+  box-sizing:border-box;
+}
+.pt-duplicidad{
+  width:100%;
+  max-width:850px;
+  max-height:calc(100vh - 30px);
+  background:#FFFFFF;
+  border:1px solid #CCCCCC;
+  border-radius:10px;
+  box-shadow:0 5px 25px rgba(0,0,0,.25);
+  overflow:auto;
+  color:#000000;
+  font-family:Arial,sans-serif;
+  outline:none;
+}
+.pt-titulo-duplicidad{
+  position:sticky;
+  top:0;
+  z-index:1;
+  margin:0;
+  padding:15px;
+  background:#FC9E9B;
+  color:#000000;
+  text-align:center;
+  font-size:18px;
+  font-weight:bold;
+}
+.pt-contenido-duplicidad{
+  padding:15px;
+}
+.pt-duplicidad .pt-boton{
+  background:#FC9E9B;
+  color:#000000;
+}
+.pt-duplicidad .pt-cancelar{
+  background:#84868A;
+  color:#FFFFFF;
+}
+.pt-duplicidad .pt-tabla th{
+  background:#F9CEAE;
+  color:#000000;
+}
+.pt-duplicidad .pt-tabla td{
+  background:#FFFFFF;
+}
+.pt-duplicidad textarea{
+  width:100%;
+  box-sizing:border-box;
+}
