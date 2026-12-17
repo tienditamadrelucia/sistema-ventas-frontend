@@ -1,13 +1,8 @@
-import { Navigate } from "react-router-dom";
+import {Navigate} from "react-router-dom";
 
-export default function ProtectedRoute({ children }) {
-  const usuario = localStorage.getItem("usuarioNombre");
-
-  if (!usuario) {
-    return <Navigate to="/" replace />;
+export default function ProtectedRoute({children}){
+  if(!localStorage.getItem("usuarioNombre")){
+    return <Navigate to="/" replace/>;
   }
-
   return children;
 }
-
-

@@ -46,15 +46,9 @@ function Login() {
     }
 
     // Guardar datos del usuario
-    localStorage.setItem(
-      "usuarioNombre",
-      encontrado.usuario.usuario
-    );
-
-    localStorage.setItem(
-      "rolUsuario",
-      encontrado.usuario.rol
-    );
+    localStorage.setItem("usuarioNombre", encontrado.usuario.usuario);
+    localStorage.setItem("rolUsuario", encontrado.usuario.rol);
+    localStorage.setItem("ultimaActividadSesion", String(Date.now()));
 
     localStorage.setItem(
       "accesoTiendita",

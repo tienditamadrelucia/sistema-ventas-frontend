@@ -58,12 +58,14 @@ import ProtectedRoute from "./ProtectedRoute";   // ⭐ IMPORTANTE
 import PedidosMonasterio from "./pages/PedidosMonasterio";
 import PedidosTiendita from "./pages/PedidosTiendita";
 import RegularizarEntradasPedidos from "./pages/RegularizarEntradasPedidos";
+import ControlSesion from "./components/ControlSesion";
 
 function App() { 
 
   return (
     <BrowserRouter>
-      <Routes>
+      <ControlSesion />
+        <Routes>
 
         {/* LOGIN */}
         <Route path="/" element={<Login />} />
