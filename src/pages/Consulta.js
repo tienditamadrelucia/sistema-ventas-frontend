@@ -71,9 +71,9 @@ const Consulta = () => {
     const [totalP, setTotalP] = useState(0);
 
     // Lo que resta por pagar en cada moneda
-    const [restaUSD, setRestaUSD] = useState(0);
-    const [restaBs, setRestaBs] = useState(0);
-    const [restaP, setRestaP] = useState(0);
+    const [restaUSD, setRestaUSD] = useState(NaN);
+    const [restaBs, setRestaBs] = useState(NaN);
+    const [restaP, setRestaP] = useState(NaN);
 
     /// PARA EL MODAL PAGO
     const [mostrarPago, setMostrarPago] = useState(false);
@@ -270,9 +270,9 @@ const formatoVE = (valor) => {
       setTotalPPagado(0);
 
   // Saldo pendiente
-      setRestaUSD(0);
-      setRestaBs(0);
-      setRestaP(0);
+      setRestaUSD(NaN);
+      setRestaBs(NaN);
+      setRestaP(NaN);
 
   // Datos de crédito
       setAbono(0);
@@ -406,6 +406,11 @@ const formatoVE = (valor) => {
   ventaActual = null,
   propagarError = false
 ) => {
+  if (esCreditoFactura) {
+    setRestaUSD(NaN);
+    setRestaBs(NaN);
+    setRestaP(NaN);
+  }
   try {
     const res = await fetch(
       `${API_URL}/api/moneda/factura/${encodeURIComponent(factura)}?sede=${encodeURIComponent(sede)}`,
@@ -475,9 +480,9 @@ const formatoVE = (valor) => {
     setTotalPPagado(0);
 
     // Saldo pendiente
-    setRestaUSD(0);
-    setRestaBs(0);
-    setRestaP(0);
+    setRestaUSD(NaN);
+    setRestaBs(NaN);
+    setRestaP(NaN);
 
     // Datos de crédito
     setAbono(0);
@@ -933,11 +938,19 @@ const abrirModalPagoConFecha = async () => {
             <h3 style={{ marginBottom: "1px" }}>Detalle de la Factura</h3>
             {venta && (
               <h2>
-                Venta #{venta.factura} — 
-                {venta.estado === "CREDITO" 
-                ? "Venta a CRÉDITO (pendiente de pago)" 
-                : "Venta de CONTADO (pagada)"}
-              </h2>
+                Venta #{venta.factura} — {" "}
+                {venta.estado === "CREDITO"
+                ? procesando
+                ? "Venta a CRÉDITO (consultando saldo)"
+                : !Number.isFinite(restaUSD)
+                ? "Venta a CRÉDITO (saldo por verificar)"
+                : restaUSD > 0
+                ? "Venta a CRÉDITO (pendiente de pago)"
+                  : restaUSD === 0
+                  ? "Venta a CRÉDITO (pagada en su totalidad)"
+                  : "Venta a CRÉDITO (pagada, con excedente registrado)"
+                  : "Venta de CONTADO (pagada)"}
+                </h2>
             )}
          
             <table
@@ -1103,7 +1116,10 @@ const abrirModalPagoConFecha = async () => {
       <>
       <div style={{ textAlign: "left", marginTop: "1px", fontSize: "18px", fontWeight: "bold"}}>
         Total Pagado: USD: {formatoVE(totalUSD)} ---- USDT: {formatoVE(totalUSDT)} ---- Bs.: {formatoVE(totalBsPagado)} ---- Pesos: {formatoVE(totalPPagado)}
-        ------------------------ Resta por Pagar: USD: {restaUSD.toFixed(2)} ---- Bs.: {formatoVE(restaBs.toFixed(2))} ---- Pesos: {formatoVE(restaP.toFixed(2))}
+        ------------------------ Resta por Pagar:
+          USD: {Number.isFinite(restaUSD) ? restaUSD.toFixed(2) : "Por verificar"}
+          ---- Bs.: {Number.isFinite(restaBs) ? formatoVE(restaBs) : "Por verificar"}
+          ---- Pesos: {Number.isFinite(restaP) ? formatoVE(restaP) : "Por verificar"}
       </div>
       </>
     )}
