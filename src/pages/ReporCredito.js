@@ -317,7 +317,7 @@ const ReporCredito=()=>{
             textAlign: "center",
             marginBottom: "20px",
             fontWeight: "bold",
-            color: colorPrincipal
+            color: "black"
           }}
         >
           Reporte de Ventas a Crédito
