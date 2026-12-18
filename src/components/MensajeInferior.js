@@ -32,7 +32,7 @@ export default function MensajeInferior({mensaje,sede,onCerrar,oculto=false}){
     }}>
       <span style={{overflowWrap:"anywhere",minWidth:0}}>{mensaje.texto}</span>
       <button type="button" onClick={onCerrar} aria-label="Cerrar mensaje" style={{
-        color:"#FFFFFF",background:"transparent",border:"none",
+        color:"black",background:"transparent",border:"none",
         fontSize:20,fontWeight:"bold",cursor:"pointer",padding:"0 4px",flexShrink:0
       }}>×</button>
     </div>,document.body
