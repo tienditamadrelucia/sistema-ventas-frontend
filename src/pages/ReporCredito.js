@@ -444,7 +444,7 @@ const ReporCredito=()=>{
                 onClick={regularizarCreditos}
                 style={{
                   padding:"10px 18px",
-                  backgroundColor:colorGuardar,
+                  backgroundColor:"white",
                   color:"#FFFFFF",
                   border:"1px solid #CCCCCC",
                   borderRadius:7,
