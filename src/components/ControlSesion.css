@@ -6,7 +6,7 @@
   --cs-texto-principal:#FFFFFF;
 }
 .cs-tiendita{
-  --cs-encabezado:#FC9E9B;
+  --cs-encabezado:#84B09C;
   --cs-seccion:#Ffffff;
   --cs-principal:#FC9E9B;
   --cs-secundario:#FC9E9B;
@@ -38,6 +38,7 @@
   padding:18px;
   text-align:center;
   font-size:20px;
+  color:white;
   font-weight:bold;
 }
 .cs-contenido{
@@ -65,6 +66,7 @@
   border:1px solid #AAAAAA;
   border-radius:6px;
   font-weight:bold;
+  color:#FFFFFF;
   cursor:pointer;
   font-size:14px;
 }

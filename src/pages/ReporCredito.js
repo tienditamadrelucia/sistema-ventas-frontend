@@ -1,178 +1,179 @@
-import React, { useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
-
+import React,{useRef,useState} from "react";
+import {useNavigate} from "react-router-dom";
 import Encabezado from "../components/Encabezado";
-import { API_URL } from "../config";
-import { obtenerFechaVenezuela } from "../utils/fechaVenezuela";
+import {API_URL} from "../config";
+import {obtenerFechaVenezuela} from "../utils/fechaVenezuela";
 
-const ReporCredito = () => {
-  const navigate = useNavigate();
-  const formularioRef = useRef(null);
+const ReporCredito=()=>{
+  const navigate=useNavigate();
+  const formularioRef=useRef(null);
+  const operacionRef=useRef(false);
+  const sede=localStorage.getItem("sede")||"TIENDITA";
+  const esMonasterio=sede==="MONASTERIO";
+  const esAdministrador=localStorage.getItem("rolUsuario")?.trim().toUpperCase()==="ADMINISTRADOR";
 
-  // =========================================================
-  // SEDE
-  // =========================================================
-  const sede = localStorage.getItem("sede") || "TIENDITA";
-  const esMonasterio = sede === "MONASTERIO";
+  // COLORES DEL SISTEMA
+  const colorPrincipal=esMonasterio?"#5A2D16":"#FC9E9B";
+  const colorAccion=esMonasterio?"#B8862D":"#84B09C";
+  const colorTabla=esMonasterio?"#E8D1A5":"#F9CEAE";
+  const colorGuardar=esMonasterio?"#5A2D16":"#84B09C";
+  const colorSuave="#FFFFFF";
 
-  // =========================================================
-  // COLORES SEGÚN SEDE
-  // =========================================================
-  const colorPrincipal = esMonasterio ? "#5A2D16" : "#FC9E9B";
-  const colorAccion = esMonasterio ? "#B8862D" : "#84B09C";
-  const colorTabla = esMonasterio ? "#E8D1A5" : "#F9CEAE";
-  const colorSuave = esMonasterio ? "#F5EBDD" : "#f8f3f4";
-
-  // =========================================================
   // ESTADOS
-  // =========================================================
-  const [desde, setDesde] = useState(obtenerFechaVenezuela());
-  const [hasta, setHasta] = useState(obtenerFechaVenezuela());
+  const [desde,setDesde]=useState(obtenerFechaVenezuela());
+  const [hasta,setHasta]=useState(obtenerFechaVenezuela());
+  const [reporte,setReporte]=useState([]);
+  const [pagadasPorRegularizar,setPagadasPorRegularizar]=useState([]);
+  const [procesando,setProcesando]=useState(false);
+  const [consultaRealizada,setConsultaRealizada]=useState(false);
 
-  const [reporte, setReporte] = useState([]);
-  const [procesando, setProcesando] = useState(false);
-  const [consultaRealizada, setConsultaRealizada] = useState(false);
+  // FORMATOS
+  const formatoVE=valor=>Number(valor||0).toLocaleString("es-VE",{
+    minimumFractionDigits:2,maximumFractionDigits:2
+  });
+  const formatearFecha=fecha=>fecha
+    ?String(fecha).slice(0,10).split("-").reverse().join("/")
+    :"";
+  const formatoSaldo=(item,campo)=>
+    item.creditoVerificable===true&&Number.isFinite(item.saldo?.[campo])
+      ?formatoVE(item.saldo[campo]):"Por verificar";
 
-  // =========================================================
-  // FORMATO NUMÉRICO
-  // =========================================================
-  const formatoVE = (valor) => {
-    const numero = Number(valor || 0);
-
-    return numero.toLocaleString("es-VE", {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2
-    });
+  // LIMPIAR CONSULTA
+  const limpiarReporte=()=>{
+    setReporte([]);
+    setPagadasPorRegularizar([]);
+    setConsultaRealizada(false);
+  };
+  const cambiarFecha=(setter,valor)=>{
+    if(operacionRef.current)return;
+    setter(valor);
+    limpiarReporte();
   };
 
-  // =========================================================
-  // FORMATO DE FECHA GUARDADA
-  // =========================================================
-  const formatearFecha = (fecha) => {
-    if (!fecha) return "";
-
-    return String(fecha)
-      .slice(0, 10)
-      .split("-")
-      .reverse()
-      .join("/");
-  };
-
-  // =========================================================
-  // CARGAR REPORTE
-  // =========================================================
-  const cargarReporte = async () => {
-    if (!desde || !hasta) {
-      alert("Debe seleccionar un rango de fechas.");
-      return;
-    }
-
-    if (desde > hasta) {
-      alert("La fecha DESDE no puede ser mayor que la fecha HASTA.");
-      return;
-    }
-
-    try {
-      setProcesando(true);
-      setConsultaRealizada(false);
-      setReporte([]);
-
-      const res = await fetch(
-        `${API_URL}/api/ventas/reporte-creditos/${desde}/${hasta}?sede=${encodeURIComponent(
-          sede
-        )}`
-      );
-
-      const data = await res.json();
-
-      if (!res.ok || !data.ok) {
-        alert(data.msg || data.error || "No se pudo generar el reporte.");
-        setReporte([]);
-        setConsultaRealizada(true);
-        return;
-      }
-
-      setReporte(Array.isArray(data.reporte) ? data.reporte : []);
-      setConsultaRealizada(true);
-
-      setTimeout(() => {
-        formularioRef.current?.scrollIntoView({
-          behavior: "smooth",
-          block: "start"
-        });
-      }, 100);
-    } catch (error) {
-      console.error("Error cargando reporte de créditos:", error);
-      alert("Error cargando el reporte de ventas a crédito.");
-
-      setReporte([]);
-      setConsultaRealizada(true);
-    } finally {
-      setProcesando(false);
-    }
-  };
-
-  // =========================================================
-  // ELIMINAR FACTURA
-  // =========================================================
-  const eliminarFacturaDesdeCredito = async (factura) => {
-    const confirmar = window.confirm(
-      "¿Está seguro que desea ELIMINAR esta venta a CRÉDITO?\n\n" +
-        `Factura: ${factura}\n` +
-        `Sede: ${esMonasterio ? "MONASTERIO" : "TIENDITA"}\n\n` +
-        "Se eliminarán la venta, los productos y sus movimientos asociados.\n\n" +
-        "Esta acción no se puede deshacer."
+  // CONSULTAR REPORTE
+  const descargarReporte=async()=>{
+    limpiarReporte();
+    const res=await fetch(
+      `${API_URL}/api/ventas/reporte-creditos/${desde}/${hasta}?sede=${encodeURIComponent(sede)}`,
+      {credentials:"include"}
     );
-
-    if (!confirmar) return;
-
-    try {
-      setProcesando(true);
-
-      const res = await fetch(
-        `${API_URL}/api/facturas/eliminar-completa/${factura}?sede=${encodeURIComponent(
-          sede
-        )}`,
-        {
-          method: "DELETE"
-        }
-      );
-
-      const json = await res.json();
-
-      if (!res.ok || !json.ok) {
-        alert(json.msg || json.error || "No se pudo eliminar la factura.");
-        return;
-      }
-
-      alert("Factura eliminada correctamente.");
-
-      await cargarReporte();
-    } catch (error) {
-      console.error("Error eliminando factura:", error);
-      alert("Hubo un error al eliminar la factura.");
-    } finally {
+    const data=await res.json().catch(()=>null);
+    if(!res.ok||data?.ok!==true||!Array.isArray(data.reporte)){
+      throw new Error(data?.mensaje||data?.msg||data?.error||"No se pudo consultar el reporte.");
+    }
+    const pagada=item=>item.creditoVerificable===true&&item.creditoPagado===true;
+    setReporte(data.reporte.filter(item=>!pagada(item)));
+    setPagadasPorRegularizar(data.reporte.filter(pagada));
+    setConsultaRealizada(true);
+    setTimeout(()=>{
+      formularioRef.current?.scrollIntoView({
+        behavior:"smooth",block:"start"
+      });
+    },100);
+  };
+  const cargarReporte=async()=>{
+    if(operacionRef.current)return;
+    if(!desde||!hasta||desde>hasta){
+      alert("Seleccione un rango de fechas válido.");
+      return;
+    }
+    operacionRef.current=true;
+    setProcesando(true);
+    try{
+      await descargarReporte();
+    }catch(error){
+      alert(error.message);
+    }finally{
+      operacionRef.current=false;
       setProcesando(false);
     }
   };
 
-  // =========================================================
-  // IMPRIMIR / PDF
-  // =========================================================
-  const imprimirReporte = () => {
-    if (reporte.length === 0) {
+  // REGULARIZAR CRÉDITOS PAGADOS
+  const regularizarCreditos=async()=>{
+    if(!esAdministrador||operacionRef.current||
+      !consultaRealizada||!pagadasPorRegularizar.length)return;
+    if(!window.confirm(
+      "¿Actualizar el estado de los créditos pagados entre "+
+      formatearFecha(desde)+" y "+formatearFecha(hasta)+
+      "? No se modificarán pagos ni existencias."
+    ))return;
+    operacionRef.current=true;
+    setProcesando(true);
+    try{
+      const res=await fetch(`${API_URL}/api/ventas/regularizar-creditos`,{
+        method:"POST",
+        credentials:"include",
+        headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({desde,hasta,sede})
+      });
+      const datos=await res.json().catch(()=>null);
+      if(!res.ok||datos?.ok!==true||
+        !Array.isArray(datos.corregidas)||!Array.isArray(datos.revision)){
+        throw new Error(datos?.mensaje||datos?.msg||datos?.error||"No se pudo confirmar la regularización.");
+      }
+      alert(
+        "Facturas actualizadas: "+datos.corregidas.length+
+        "\nFacturas por revisar: "+datos.revision.length+
+        (datos.revision.length
+          ?"\n"+datos.revision.map(r=>r.factura+": "+r.motivo).join("\n")
+          :"")
+      );
+      await descargarReporte();
+    }catch(error){
+      limpiarReporte();
+      alert(error.message+" Consulte nuevamente el reporte antes de repetir la operación.");
+    }finally{
+      operacionRef.current=false;
+      setProcesando(false);
+    }
+  };
+
+  // ELIMINAR FACTURA
+  const eliminarFacturaDesdeCredito=async factura=>{
+    if(operacionRef.current||!consultaRealizada||
+      !reporte.some(item=>Number(item.venta?.factura)===Number(factura)))return;
+    if(!window.confirm(
+      "¿Está seguro que desea ELIMINAR esta venta a CRÉDITO?"+
+      "\nFactura: "+factura+"\nSede: "+sede+
+      "\nSe eliminarán la venta, los productos y sus movimientos asociados."
+    ))return;
+    operacionRef.current=true;
+    setProcesando(true);
+    try{
+      const res=await fetch(
+        `${API_URL}/api/facturas/eliminar-completa/${encodeURIComponent(factura)}?sede=${encodeURIComponent(sede)}`,
+        {method:"DELETE",credentials:"include"}
+      );
+      const json=await res.json().catch(()=>null);
+      if(!res.ok||json?.ok!==true){
+        throw new Error(json?.mensaje||json?.msg||json?.error||"No se pudo confirmar la eliminación.");
+      }
+      alert("Factura eliminada correctamente.");
+      await descargarReporte();
+    }catch(error){
+      limpiarReporte();
+      alert(error.message+" Consulte nuevamente el reporte.");
+    }finally{
+      operacionRef.current=false;
+      setProcesando(false);
+    }
+  };
+
+  // IMPRIMIR
+  const imprimirReporte=()=>{
+    if(operacionRef.current)return;
+    if(!reporte.length){
       alert("No hay información para imprimir.");
       return;
     }
-
     window.print();
   };
 
-  // =========================================================
-  // VOLVER
-  // =========================================================
-  const volverAlMenu = () => {
-    navigate(esMonasterio ? "/menu-monasterio" : "/menu");
+  // VOLVER AL MENÚ
+  const volverAlMenu=()=>{
+    if(operacionRef.current)return;
+    navigate(esMonasterio?"/menu-monasterio":"/menu");
   };
 
   return (
@@ -333,7 +334,7 @@ const ReporCredito = () => {
             maxWidth: "90%",
             margin: "0 auto 20px auto",
             padding: "20px",
-            border: `2px solid ${colorPrincipal}`,
+            border: `2px solid ${"#000000"}`,
             borderRadius: "10px",
             backgroundColor: "white",
             boxShadow: "0 2px 6px rgba(0,0,0,0.12)"
@@ -344,7 +345,7 @@ const ReporCredito = () => {
               textAlign: "center",
               marginTop: 0,
               marginBottom: "18px",
-              color: colorPrincipal
+              color: "#000000"
             }}
           >
             Seleccione rango de fechas
@@ -372,7 +373,8 @@ const ReporCredito = () => {
               <input
                 type="date"
                 value={desde}
-                onChange={(e) => setDesde(e.target.value)}
+                disabled={procesando}
+                onChange={e=>cambiarFecha(setDesde,e.target.value)}                
                 style={{
                   width: "100%",
                   padding: "8px",
@@ -397,7 +399,8 @@ const ReporCredito = () => {
               <input
                 type="date"
                 value={hasta}
-                onChange={(e) => setHasta(e.target.value)}
+                disabled={procesando}
+                onChange={e=>cambiarFecha(setHasta,e.target.value)}
                 style={{
                   width: "100%",
                   padding: "8px",
@@ -435,14 +438,32 @@ const ReporCredito = () => {
               Buscar
             </button>
 
+            {esAdministrador&&consultaRealizada&&pagadasPorRegularizar.length>0&&(
+              <button
+                disabled={procesando}
+                onClick={regularizarCreditos}
+                style={{
+                  padding:"10px 18px",
+                  backgroundColor:colorGuardar,
+                  color:"#FFFFFF",
+                  border:"1px solid #CCCCCC",
+                  borderRadius:7,
+                  fontWeight:"bold",
+                  cursor:"pointer"
+                }}
+              >
+                Regularizar pagados
+              </button>
+            )}
+
             <button
               onClick={imprimirReporte}
-              disabled={reporte.length === 0}
+              disabled={procesando||reporte.length===0}
               style={{
                 minWidth: "150px",
                 padding: "10px 18px",
-                backgroundColor:
-                  reporte.length > 0 ? "#355C8A" : "#7c8591",
+                backgroundColor:reporte.length>0&&!procesando
+                  ?colorAccion:"#AAAAAA",
                 color: "white",
                 border: "none",
                 borderRadius: "7px",
@@ -456,10 +477,11 @@ const ReporCredito = () => {
 
             <button
               onClick={volverAlMenu}
+              disabled={procesando}
               style={{
                 minWidth: "160px",
                 padding: "10px 18px",
-                backgroundColor: colorPrincipal,
+                backgroundColor: "#000000",
                 color: "white",
                 border: "none",
                 borderRadius: "7px",
@@ -475,6 +497,34 @@ const ReporCredito = () => {
         {/* ===================================================
             MENSAJE SIN RESULTADOS
         =================================================== */}
+        {consultaRealizada&&!procesando&&pagadasPorRegularizar.length>0&&(
+          <div className="no-print" style={{
+              maxWidth:700,
+              margin:"12px auto",
+              padding:12,
+              backgroundColor:colorTabla,
+              color:"#000000",
+              border:"1px solid #CCCCCC",
+              borderRadius:8
+            }}>
+            <strong>
+              Facturas pagadas pendientes de actualizar su estado:
+              {" "}{pagadasPorRegularizar.length}
+            </strong>
+            <p>No forman parte de las ventas pendientes de cobro.</p>
+            <details>
+              <summary>Ver facturas</summary>
+              <ul>
+                {pagadasPorRegularizar.map((item,i)=>(
+                  <li key={item.venta?._id||i}>
+                    {item.venta?.factura} — {item.clienteNombre}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          </div>
+        )}
+
         {consultaRealizada && !procesando && reporte.length === 0 && (
           <div
             className="no-print"
@@ -484,12 +534,12 @@ const ReporCredito = () => {
               padding: "18px",
               textAlign: "center",
               backgroundColor: colorSuave,
-              border: `1px solid ${colorPrincipal}`,
+              border: `1px solid ${"#000000"}`,
               borderRadius: "8px",
               fontWeight: "bold"
             }}
           >
-            No se encontraron ventas a crédito para el período seleccionado.
+            No hay facturas pendientes de cobro ni saldos por verificar en el período seleccionado.
           </div>
         )}
 
@@ -553,7 +603,7 @@ const ReporCredito = () => {
               <h3
                 style={{
                   margin: 0,
-                  color: colorPrincipal
+                  color: "#000000"
                 }}
               >
                 Ventas a Crédito
@@ -628,7 +678,7 @@ const ReporCredito = () => {
                             key={`${factura}-${i}`}
                             style={{
                               backgroundColor:
-                                i % 2 === 0 ? "white" : "#fafafa"
+                                i % 2 === 0 ? "white" : "#FFFFFF"
                             }}
                           >
                             {i === 0 ? (
@@ -739,7 +789,7 @@ const ReporCredito = () => {
                               style={{
                                 textAlign: "center",
                                 fontWeight: "bold",
-                                color: colorPrincipal,
+                                color: "#000000",
                                 marginBottom: "8px"
                               }}
                             >
@@ -796,6 +846,7 @@ const ReporCredito = () => {
                                     <th style={estiloCeldaAbono}>
                                       Zelle
                                     </th>
+                                    <th style={estiloCeldaAbono}>Binance USDT</th>
                                   </tr>
                                 </thead>
 
@@ -843,6 +894,9 @@ const ReporCredito = () => {
                                       <td style={estiloCeldaAbono}>
                                         {formatoVE(a.zelle)}
                                       </td>
+                                      <td style={estiloCeldaAbono}>
+                                        {formatoVE(a.binanceUSDT)}
+                                      </td>
                                     </tr>
                                   ))}
                                 </tbody>
@@ -861,43 +915,27 @@ const ReporCredito = () => {
                             {/* =================================
                                 SALDOS
                             ================================= */}
-                            <div
-                              style={{
-                                textAlign: "right",
-                                marginTop: "12px",
-                                fontFamily:
-                                  '"Roboto Mono", monospace'
-                              }}
-                            >
+                            <div style={{
+                              textAlign:"right",
+                              marginTop:"12px",
+                              fontFamily:'"Roboto Mono", monospace'
+                              }}>
                               <strong>
-                                SALDOS PENDIENTES:
+                                {item.creditoVerificable!==true
+                                  ?"SALDO POR VERIFICAR"
+                                  :"SALDOS PENDIENTES:"}
                               </strong>
-
+                              {item.creditoVerificable!==true&&item.incidenciaCredito&&(
+                                <div>{item.incidenciaCredito}</div>
+                              )}
                               <div>
-                                Saldo en Pesos:{" "}
-                                <strong>
-                                  {formatoVE(
-                                    item?.saldo?.pesos
-                                  )}
-                                </strong>
+                                Saldo en Pesos: <strong>{formatoSaldo(item,"pesos")}</strong>
                               </div>
-
                               <div>
-                                Saldo en Bs:{" "}
-                                <strong>
-                                  {formatoVE(
-                                    item?.saldo?.bolivares
-                                  )}
-                                </strong>
+                                Saldo en Bs: <strong>{formatoSaldo(item,"bolivares")}</strong>
                               </div>
-
                               <div>
-                                Saldo en $:{" "}
-                                <strong>
-                                  {formatoVE(
-                                    item?.saldo?.dolares
-                                  )}
-                                </strong>
+                                Saldo en $: <strong>{formatoSaldo(item,"dolares")}</strong>
                               </div>
                             </div>
                           </td>

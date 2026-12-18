@@ -1,10 +1,11 @@
-import React, { useState, useEffect } from "react";
-import { useNavigate,useLocation } from "react-router-dom";
+import React, {useState,useEffect,useRef} from "react";
+import {useNavigate,useLocation} from "react-router-dom";
 import Encabezado from "../components/Encabezado";
+import FacturacionPedido from "../components/Pedidos/FacturacionPedido";
 import {
-  listarPedidos, consultarPedido, recibirPedidoMonasterio,
-  despacharPedidoTiendita, conciliarDespachoPedido,
-  entregarPedidoCliente
+  alertasPedidos,listarPedidos,consultarPedido,
+  recibirPedidoMonasterio,despacharPedidoTiendita,
+  conciliarDespachoPedido,entregarPedidoCliente
 } from "../services/pedidosAPI";
 import "./PedidosMonasterio.css";
 
@@ -108,6 +109,8 @@ export default function PedidosMonasterio() {
   const esAdministrador=localStorage.getItem("rolUsuario")==="ADMINISTRADOR";
   const location=useLocation();
   const pedidoId=location.state?.pedidoId;
+  const retornoAbierto=useRef(null);
+  const [pendientesFacturacion,setPendientesFacturacion]=useState(null);
   const [pedidos, setPedidos] = useState([]);
   const [pedido, setPedido] = useState(null);
   const [envios, setEnvios] = useState([]);
@@ -147,6 +150,9 @@ export default function PedidosMonasterio() {
       if (buscar.trim()) filtros.buscar = buscar.trim();
       const datos = await listarPedidos(filtros);
       setPedidos(datos.pedidos || []);
+      alertasPedidos(SEDE)
+      .then(r=>setPendientesFacturacion(r.contadores?.pendientesFacturacion??null))
+      .catch(()=>setPendientesFacturacion(null));
       setPagina(datos.pagina || numeroPagina);
       setTotalPaginas(datos.totalPaginas || 1);
     } catch (e) {
@@ -159,6 +165,14 @@ export default function PedidosMonasterio() {
     cargarPedidos(1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [categoria, estado]);
+
+  useEffect(()=>{
+  if(pedidoId&&retornoAbierto.current!==pedidoId){
+    retornoAbierto.current=pedidoId;
+    abrirPedido(pedidoId);
+  }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[pedidoId]);
 
   function limpiarOperacion(){
   setOperacion("");
@@ -404,6 +418,9 @@ export default function PedidosMonasterio() {
                   <option value="ACTIVOS">ACTIVOS</option>
                   <option value="TODOS">TODOS</option>
                   <option value="FINALIZADOS">FINALIZADOS</option>
+                  <option value="PENDIENTES_FACTURAR">
+                    PENDIENTES DE FACTURAR{pendientesFacturacion!==null?` (${pendientesFacturacion})`:""}
+                  </option>
                   {Object.entries(ESTADOS).map(([valor, texto]) => (
                     <option key={valor} value={valor}>{texto}</option>
                   ))}
@@ -460,7 +477,15 @@ export default function PedidosMonasterio() {
                     <td>{soloFecha(p.fechaEntrega)}</td>
                     <td>{soloHora(p.fechaEntrega)}</td>
                     <td>{p.lugarEntrega || "SAN CRISTÓBAL"}</td>
-                    <td>{ESTADOS[p.estado] || p.estado}</td>
+                    <td>
+                      {ESTADOS[p.estado]||p.estado}
+                      {p.facturacion?.pendientes?.length>0&&(
+                      <div style={{backgroundColor:"#E8D1A5",color:"#000000",
+                        fontWeight:"bold",padding:"4px",borderRadius:4}}>
+                        Pendiente de facturar
+                      </div>
+                      )}
+                    </td>
                     <td>
                       <button className="pm-boton" disabled={procesando || cargando}
                         onClick={() => abrirPedido(p._id)}>VER PEDIDO</button>
@@ -528,6 +553,22 @@ export default function PedidosMonasterio() {
               <p className="pm-error">El pedido tiene modificaciones pendientes de confirmación.</p>
             )}
           </fieldset>
+
+            {!operacion&&(
+            <FacturacionPedido
+            key={pedido._id}
+            pedido={pedido}
+            sede={SEDE}
+            prefijo="pm"
+            procesando={procesando}
+            actualizar={async()=>{
+            await cargarDetalle(pedido._id);
+            await cargarPedidos(pagina);
+            }}
+            volver={cerrarPedido}
+          />
+          )}
+
           <fieldset className="pm-seccion pm-seccion-amplia">
             <legend>Artículos del pedido</legend>
             <div className="pm-tabla-contenedor">

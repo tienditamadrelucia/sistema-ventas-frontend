@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import Encabezado from "../components/Encabezado";
-import { useNavigate } from "react-router-dom";
+import {useNavigate,useLocation} from "react-router-dom";
 import Pago from "../components/Pago/Pago";
 import axios from "axios";
 import { cargarCategorias } from "../services/categorias";
@@ -15,8 +15,18 @@ import { obtenerFechaVenezuela } from "../utils/fechaVenezuela";
 import RegistroVentaVista from "../components/Ventas/RegistroVentaVista";
 import useFilasVenta from "../components/Ventas/useFilasVenta";
 
+const normalizarNombrePedido=valor=>String(valor||"")
+  .normalize("NFD").replace(/[\u0300-\u036f]/g,"")
+  .trim().replace(/\s+/g," ").toUpperCase();
+
 const Ventas = () => {
   const navigate = useNavigate();
+  const location=useLocation();
+  const pedidoVenta=location.state?.facturarPedido||null;
+  const pedidoCargadoRef=useRef(false);
+  const clientePedidoCargadoRef=useRef(false);
+  const [productosCargados,setProductosCargados]=useState(false);
+  const [errorPedido,setErrorPedido]=useState("");
 
   const sedeActual =
     localStorage.getItem("sede") || "TIENDITA";
@@ -153,14 +163,15 @@ const Ventas = () => {
   const hoy = obtenerFechaVenezuela();
   const [fecha, setFecha] = useState(hoy);
 
-  const firmaPagoActual = () =>
-    JSON.stringify({
-      fecha,
-      sede: sedeActual,
-      identificacion,
-      listaFactura,
-      iva
-    });
+  const firmaPagoActual=()=>
+  JSON.stringify({
+    fecha,
+    sede:sedeActual,
+    pedidoId:pedidoVenta?.id||null,
+    identificacion,
+    listaFactura,
+    iva
+  });
 
   // VALIDAR TASAS DEL DÍA
   useEffect(() => {
@@ -280,20 +291,108 @@ const Ventas = () => {
     }
   };
 
-  const cargarCategoriasYProductos = async () => {
-    try {
-      const categorias = await cargarCategorias();
-      setCategoriasDisponibles(categorias);
+  const cargarCategoriasYProductos=async()=>{
+  try{
+    const categorias=await cargarCategorias();
+    setCategoriasDisponibles(categorias);
+    const productos=await cargarProductos(sedeActual);
+    setListaProductos(Array.isArray(productos)?productos:[]);
+  }catch(error){
+    console.error("Error cargando categorías o productos:",error);
+  }finally{
+    setProductosCargados(true);
+  }
+};
 
-      const productos = await cargarProductos(sedeActual);
-      setListaProductos(productos);
-    } catch (error) {
-      console.error(
-        "Error cargando categorías o productos:",
-        error
-      );
+// CARGAR LOS PRODUCTOS PENDIENTES DEL PEDIDO
+useEffect(()=>{
+  if(!pedidoVenta||pedidoCargadoRef.current||!productosCargados)return;
+  if(pedidoVenta.sede!==sedeActual){
+    setErrorPedido("El pedido pertenece a otra sede.");
+    return;
+  }
+  const pendientes=pedidoVenta.pendientes;
+  if(!Array.isArray(pendientes)||!pendientes.length){
+    setErrorPedido("No hay productos pendientes de facturar.");
+    return;
+  }
+  const filas=pendientes.map(a=>{
+    const p=listaProductos.find(p=>String(p._id)===String(a.productoId));
+    const cantidad=Number(a.cantidad),precio=Number(p?.venta);
+    if(!p||!Number.isFinite(cantidad)||cantidad<=0||
+      !Number.isFinite(precio)||precio<=0)return null;
+    return {
+      idProducto:p._id,
+      codigo:p.codigo,
+      descripcion:p.descripcion,
+      cantidad,
+      precioVenta:precio,
+      descuento:0,
+      total:cantidad*precio
+    };
+  });
+  if(filas.some(a=>!a)){
+    setErrorPedido("Hay productos del pedido sin catálogo o precio válido. Regrese al pedido y revise los productos.");
+    return;
+  }
+  pedidoCargadoRef.current=true;
+  setListaFactura(filas);
+  setErrorPedido("");
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+},[pedidoVenta,productosCargados,listaProductos,sedeActual]);
+
+// CARGAR EL CLIENTE DEL PEDIDO
+useEffect(()=>{
+  if(!pedidoVenta||clientePedidoCargadoRef.current||!listaClientes.length)return;
+  clientePedidoCargadoRef.current=true;
+  const candidatos=listaClientes.filter(c=>pedidoVenta.clienteId
+    ?String(c._id)===String(pedidoVenta.clienteId)
+    :normalizarNombrePedido(c.nombreCompleto)===normalizarNombrePedido(pedidoVenta.cliente));
+  if(candidatos.length===1&&!clienteSeleccionado){
+    const c=candidatos[0];
+    setClienteSeleccionado(c);
+    setIdentificacion(c.identificacion||"");
+    setNombreCliente(c.nombreCompleto||"");
+  }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+},[pedidoVenta,listaClientes]);
+
+// COMPROBAR LA FACTURACIÓN DEL PEDIDO
+const validarPedidoVenta=()=>{
+  if(!pedidoVenta)return true;
+  if(!pedidoCargadoRef.current||errorPedido||pedidoVenta.sede!==sedeActual||venta){
+    alert(errorPedido||"No se pudo preparar la factura del pedido. Regrese y consulte el pedido.");
+    return false;
+  }
+  const coincide=clienteSeleccionado&&(
+    pedidoVenta.clienteId
+      ?String(clienteSeleccionado._id)===String(pedidoVenta.clienteId)
+      :normalizarNombrePedido(clienteSeleccionado.nombreCompleto)===normalizarNombrePedido(pedidoVenta.cliente)
+  );
+  if(!coincide||!identificacion||identificacion!==clienteSeleccionado.identificacion){
+    alert("Seleccione el cliente correspondiente al pedido: "+pedidoVenta.cliente);
+    return false;
+  }
+  const limites=new Map(pedidoVenta.pendientes.map(a=>[
+    String(a.productoId),Math.round(Number(a.cantidad)*1e6)
+  ]));
+  const cantidades=new Map();
+  for(const fila of listaFactura){
+    const clave=String(fila.idProducto);
+    const cantidad=Number(fila.cantidad);
+    const precio=Number(fila.precioVenta);
+    const unidades=Math.round(cantidad*1e6);
+    const acumulado=(cantidades.get(clave)||0)+unidades;
+    if(!Number.isSafeInteger(unidades)||unidades<=0||
+      !Number.isFinite(precio)||precio<=0||
+      !limites.has(clave)||acumulado>limites.get(clave)){
+      alert("La factura contiene productos o cantidades que no corresponden a lo pendiente del pedido.");
+      return false;
     }
-  };
+    cantidades.set(clave,acumulado);
+  }
+  return true;
+};
 
   // TOTAL DEL PRODUCTO
   useEffect(() => {
@@ -833,7 +932,7 @@ const Ventas = () => {
       return;
     }
 
-    if (!validarCliente()) return;
+    if(!validarCliente()||!validarPedidoVenta())return;
 
     setProcesando(true);
 
@@ -989,7 +1088,7 @@ const Ventas = () => {
       return;
     }
 
-    if (!validarCliente()) return;
+    if(!validarCliente()||!validarPedidoVenta())return;
 
     if (
       !sinPago &&
@@ -1020,7 +1119,8 @@ const Ventas = () => {
 
     try {
       const operacion = {
-        ventaId: venta?._id || null,
+        pedidoId:pedidoVenta?.id||null,
+        ventaId:venta?._id||null,
 
         versionVenta: venta
           ? Number(venta.__v || 0)
@@ -1145,6 +1245,14 @@ const Ventas = () => {
         await registrarAccion(
           `Guardó factura N° ${data.factura} - ${sedeActual}`
         );
+
+        if(pedidoVenta){
+          navigate(
+          sedeActual==="MONASTERIO"?"/pedidos-monasterio":"/pedidos-tiendita",
+          {replace:true,state:{pedidoId:pedidoVenta.id}}
+        );
+      }
+
       } catch {
         alert(
           "La venta se guardó, pero no se pudo " +
@@ -1185,12 +1293,20 @@ const Ventas = () => {
       listaFactura.length ||
       pagoData?.preparado ||
       editorFilas.hayContenido
-        ) &&
+        ) &&        
       !window.confirm(
         "Hay cambios sin guardar. " +
         "¿Desea descartarlos y salir?"
       )
     ) {
+      return;
+    }
+
+    if(pedidoVenta){
+      navigate(
+        pedidoVenta.sede==="MONASTERIO"?"/pedidos-monasterio":"/pedidos-tiendita",
+        {replace:true,state:{pedidoId:pedidoVenta.id}}
+      );
       return;
     }
 
@@ -1208,6 +1324,10 @@ const Ventas = () => {
   };
 
   const pagarFactura = async () => {
+    if(pedidoVenta){
+      alert("Para asociar una factura existente, regrese al pedido y use VINCULAR FACTURA.");
+      return;
+    }
     const numero = prompt(
       "Ingrese el número de factura a pagar:"
     );
@@ -1398,6 +1518,11 @@ const Ventas = () => {
   };
 
   const limpiarVenta = () => {
+    if(pedidoVenta){
+        alert("Para descartar esta factura, regrese al pedido y consulte nuevamente sus productos pendientes.");
+      return;
+      }
+
     if (
       procesando ||
       guardandoOperacionRef.current
@@ -1452,7 +1577,22 @@ const Ventas = () => {
 
   return (
     <div>
-      <Encabezado sede={sedeActual} />
+      {pedidoVenta&&(
+        <div style={{
+            backgroundColor:esMonasterio?"#E8D1A5":"#F9CEAE",
+            color:"#000000",
+            border:"1px solid #CCCCCC",
+            padding:10,
+            textAlign:"center"
+          }}>
+            <strong>
+              FACTURAR PEDIDO {pedidoVenta.numero} · {pedidoVenta.cliente}
+            </strong>
+            {errorPedido
+            ?<p role="alert">{errorPedido}</p>
+            :!productosCargados?<p>Procesando...</p>:null}
+        </div>
+        )}
 
       <RegistroVentaVista
         datos={{

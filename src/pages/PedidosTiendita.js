@@ -1,6 +1,7 @@
-import React,{useState,useEffect,useRef} from "react";
-import { useNavigate } from "react-router-dom";
+import React, {useState,useEffect,useRef} from "react";
+import {useNavigate,useLocation} from "react-router-dom";
 import Encabezado from "../components/Encabezado";
+import FacturacionPedido from "../components/Pedidos/FacturacionPedido";
 import {
   listarPedidos,
   consultarPedido,
@@ -8,6 +9,7 @@ import {
   recibirDespachoTiendita,
   corregirFechasDespacho,
   entregarPedidoCliente,
+  alertasPedidos,
   cancelarPedido
 } from "../services/pedidosAPI";
 import "./PedidosTiendita.css";
@@ -317,6 +319,10 @@ function AlertaDuplicidadPedido({alerta,procesando,error,onCerrar,onAutorizar}){
 
 export default function PedidosTiendita() {
   const navigate = useNavigate();
+  const location=useLocation();
+  const pedidoRetorno=location.state?.pedidoId;
+  const retornoAbierto=useRef(null);
+  const [pendientesFacturacion,setPendientesFacturacion]=useState(null);
   const esAdministrador=localStorage.getItem("rolUsuario")==="ADMINISTRADOR";
   const [fechaManual,setFechaManual]=useState(false);
   const [fechaRecepcion,setFechaRecepcion]=useState("");
@@ -385,6 +391,9 @@ export default function PedidosTiendita() {
       const datos = await listarPedidos(filtros);
 
       setPedidos(datos.pedidos || []);
+      alertasPedidos(SEDE)
+      .then(r=>setPendientesFacturacion(r.contadores?.pendientesFacturacion??null))
+      .catch(()=>setPendientesFacturacion(null));
       setPagina(datos.pagina || numeroPagina);
       setTotalPaginas(datos.totalPaginas || 1);
 
@@ -399,6 +408,14 @@ export default function PedidosTiendita() {
     cargarPedidos(1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [categoria, estado]);
+
+  useEffect(()=>{
+  if(pedidoRetorno&&retornoAbierto.current!==pedidoRetorno){
+    retornoAbierto.current=pedidoRetorno;
+    abrirPedido(pedidoRetorno);
+  }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+},[pedidoRetorno]);
 
   function limpiarFiltros() {
     setBuscar("");
@@ -1015,6 +1032,9 @@ const despachosPendientes = directa ? [] : envios.filter(
                   <option value="ACTIVOS">ACTIVOS</option>
                   <option value="TODOS">TODOS</option>
                   <option value="FINALIZADOS">FINALIZADOS</option>
+                  <option value="PENDIENTES_FACTURAR">
+                    PENDIENTES DE FACTURAR{pendientesFacturacion!==null?` (${pendientesFacturacion})`:""}
+                  </option>
 
                   {Object.entries(ESTADOS).map(([valor, texto]) => (
                     <option key={valor} value={valor}>
@@ -1111,6 +1131,11 @@ const despachosPendientes = directa ? [] : envios.filter(
                       <td>
                         {p.sedeOrigen === "MONASTERIO" && p.estado === "SIN_ENVIAR"
                           ? "Pendiente" : ESTADOS[p.estado] || p.estado}
+                          {p.facturacion?.pendientes?.length>0&&(
+                          <div style={{color:"#A61B1B",fontWeight:"bold"}}>
+                            Pendiente de facturar
+                          </div>
+                          )}
                       </td>
                       <td>
                         <button className="pt-boton" disabled={procesando || cargando}
@@ -1219,6 +1244,21 @@ const despachosPendientes = directa ? [] : envios.filter(
 
             <Fotografias fotos={pedido.fotografias} />
           </fieldset>
+
+            {!operacion&&(
+            <FacturacionPedido
+              key={pedido._id}
+              pedido={pedido}
+              sede={SEDE}
+              prefijo="pt"
+              procesando={procesando}
+              actualizar={async()=>{
+                await cargarDetalle(pedido._id);
+                await cargarPedidos(pagina);
+              }}
+              volver={cerrarPedido}
+            />
+            )}
 
           <fieldset className="pt-seccion pt-seccion-amplia">
             <legend>Artículos del pedido</legend>

@@ -5,6 +5,7 @@ import Encabezado from "../components/Encabezado";
 import { useNavigate } from "react-router-dom";
 import { registrarAccion } from "../utils/registrarAccion";
 import { API_URL } from "../config";
+import {confirmarFacturacionPendienteCaja} from "../utils/alertaFacturacionCaja";
 
 const VACIO = { CajaChicaP: 0, VentasP: 0, GastosP: 0, totalEsperadoP: 0, CajaChicaD: 0, VentasD: 0, GastosD: 0, totalEsperadoD: 0, CajaChicaBs: 0, VentasBs: 0, GastosBs: 0, totalEsperadoBs: 0, tasaP: 0, tasaD: 0 };
 const numero = v => Number(v || 0);
@@ -205,47 +206,74 @@ const Caja = () => {
     return { fecha, sede, ...grupos };
   };
 
-  const guardarCaja = async () => {
-    if (modoRef.current !== "crear" || !fecha || procesando || cargandoDatos || bloqueoRef.current) return;
-    bloqueoRef.current = true; setProcesando(true);
-    try {
-      const payload = prepararPayload();
-      const resultado = await guardarCuadre(payload);
-      if (!resultado?.ok) throw new Error(resultado?.mensaje || "El servidor no confirmó el guardado.");
-      alert("Cuadre guardado correctamente");
-      registrarAccion("Guardó el Cierre de Caja del día");
-      setModo("lectura"); modoRef.current = "lectura";
-      setIdCuadre(resultado.id || null);
-    } catch (error) {
-      console.error("ERROR GUARDANDO CAJA:", error);
-      alert(`No se pudo guardar el cuadre:\n${error.message}`);
-    } finally {
-      bloqueoRef.current = false; setProcesando(false);
-    }
-  };
+  // =========================================================
+// GUARDAR CIERRE DE CAJA
+// =========================================================
+const guardarCaja=async()=>{
+  if(modoRef.current!=="crear"||!fecha||procesando||
+    cargandoDatos||bloqueoRef.current)return;
+  bloqueoRef.current=true;
+  setProcesando(true);
+  try{
+    const payload=prepararPayload();
 
-  const actualizarCaja = async () => {
-    if (modoRef.current !== "modificar" || !fecha || !idCuadre || procesando || cargandoDatos || bloqueoRef.current) return;
-    bloqueoRef.current = true; setProcesando(true);
-    try {
-      const payload = { ...prepararPayload(), _id: idCuadre };
-      const res = await fetch(`${API_URL}/api/caja`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload)
-      });
-      const data = await res.json();
-      if (!res.ok || !data.ok) throw new Error(data.mensaje || data.error || `Error ${res.status}`);
-      alert("Cuadre actualizado correctamente");
-      registrarAccion("Actualizó el Cuadre de Caja del día");
-      setModo("lectura"); modoRef.current = "lectura";
-    } catch (error) {
-      console.error("ERROR ACTUALIZANDO CAJA:", error);
-      alert(`No se pudo actualizar el cuadre:\n${error.message}`);
-    } finally {
-      bloqueoRef.current = false; setProcesando(false);
+    // COMPROBAR PEDIDOS PENDIENTES DE FACTURAR
+    if(!await confirmarFacturacionPendienteCaja(sede))return;
+
+    const resultado=await guardarCuadre(payload);
+    if(!resultado?.ok){
+      throw new Error(resultado?.mensaje||"El servidor no confirmó el guardado.");
     }
-  };
+    alert("Cuadre guardado correctamente");
+    registrarAccion("Guardó el Cierre de Caja del día");
+    setModo("lectura");
+    modoRef.current="lectura";
+    setIdCuadre(resultado.id||null);
+  }catch(error){
+    console.error("ERROR GUARDANDO CAJA:",error);
+    alert(`No se pudo guardar el cuadre:\n${error.message}`);
+  }finally{
+    bloqueoRef.current=false;
+    setProcesando(false);
+  }
+};
+
+  // =========================================================
+// ACTUALIZAR CUADRE DE CAJA
+// =========================================================
+const actualizarCaja=async()=>{
+  if(modoRef.current!=="modificar"||!fecha||!idCuadre||
+    procesando||cargandoDatos||bloqueoRef.current)return;
+  bloqueoRef.current=true;
+  setProcesando(true);
+  try{
+    const payload={...prepararPayload(),_id:idCuadre};
+
+    // COMPROBAR PEDIDOS PENDIENTES DE FACTURAR
+    if(!await confirmarFacturacionPendienteCaja(sede))return;
+
+    const res=await fetch(`${API_URL}/api/caja`,{
+      method:"PUT",
+      credentials:"include",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify(payload)
+    });
+    const data=await res.json();
+    if(!res.ok||!data.ok){
+      throw new Error(data.mensaje||data.error||`Error ${res.status}`);
+    }
+    alert("Cuadre actualizado correctamente");
+    registrarAccion("Actualizó el Cuadre de Caja del día");
+    setModo("lectura");
+    modoRef.current="lectura";
+  }catch(error){
+    console.error("ERROR ACTUALIZANDO CAJA:",error);
+    alert(`No se pudo actualizar el cuadre:\n${error.message}`);
+  }finally{
+    bloqueoRef.current=false;
+    setProcesando(false);
+  }
+};
 
   return (
     <div>
@@ -268,8 +296,17 @@ const Caja = () => {
               className="btn-guardar">
               {cargandoDatos ? "Cargando..." : procesando ? "Procesando..." : modo === "modificar" ? "Actualizar" : "Guardar"}
             </button>
-            <button onClick={() => navigate(esMonasterio ? "/menu-monasterio" : "/menu")}
-              style={estiloBotonVolver}>MENÚ</button>
+            <button
+              disabled={procesando||cargandoDatos}
+              onClick={()=>{
+                if(!bloqueoRef.current){
+                navigate(esMonasterio?"/menu-monasterio":"/menu");
+                }
+              }}
+              style={estiloBotonVolver}
+            >
+              MENÚ
+            </button>
           </div>
         </div>
         <div style={{ display: "flex", justifyContent: "space-between", gap: "20px", marginTop: "10px" }}>
