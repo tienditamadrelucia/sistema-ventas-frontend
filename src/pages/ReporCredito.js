@@ -445,7 +445,7 @@ const ReporCredito=()=>{
                 style={{
                   padding:"10px 18px",
                   backgroundColor:"white",
-                  color:"#FFFFFF",
+                  color:"black",
                   border:"1px solid #CCCCCC",
                   borderRadius:7,
                   fontWeight:"bold",
