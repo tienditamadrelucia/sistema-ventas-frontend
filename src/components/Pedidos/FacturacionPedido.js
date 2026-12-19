@@ -59,6 +59,8 @@ export default function FacturacionPedido({pedido,sede,prefijo,procesando,actual
   const f=pedido?.facturacion;
   if(!f||pedido.estado==="CANCELADO")return null;
   const pendientes=Array.isArray(f.pendientes)?f.pendientes:[];
+  const pendientesFacturar=Array.isArray(f.pendientesFacturar)
+  ?f.pendientesFacturar:pendientes;
   const facturas=Array.isArray(f.facturas)?f.facturas:[];
   const esMonasterio=sede==="MONASTERIO";
 
@@ -243,20 +245,22 @@ export default function FacturacionPedido({pedido,sede,prefijo,procesando,actual
   }
 
   // =========================================================
-  // REGISTRAR NUEVA VENTA
-  // =========================================================
-  const registrarVenta=()=>{
-    navigate("/ventas",{state:{
-      facturarPedido:{
-        id:pedido._id,
-        numero:pedido.numeroFormateado,
-        cliente:pedido.cliente,
-        clienteId:pedido.clienteId,
-        sede,
-        pendientes
-      }
-    }});
-  };
+// REGISTRAR NUEVA VENTA DEL PEDIDO
+// =========================================================
+const registrarVenta=()=>{
+  if(procesando||guardandoRef.current||!pendientesFacturar.length)return;
+
+  navigate("/ventas",{state:{
+    facturarPedido:{
+      id:pedido._id,
+      numero:pedido.numeroFormateado,
+      cliente:pedido.cliente,
+      clienteId:pedido.clienteId,
+      sede,
+      pendientes:pendientesFacturar
+    }
+  }});
+};
 
   // =========================================================
   // PRESENTACIÓN
@@ -292,25 +296,40 @@ export default function FacturacionPedido({pedido,sede,prefijo,procesando,actual
           </div>
         ))}
 
-        {/* PRODUCTOS PENDIENTES */}
-        {pendientes.length>0&&(
-          <ul>
-            {pendientes.map(a=>(
-              <li key={a.productoId}>
-                {a.codigo} - {a.descripcion}: {a.cantidad}
-              </li>
-            ))}
-          </ul>
-        )}
+        {/* ====================================================== */}
+{/* ARTÍCULOS PENDIENTES DE FACTURAR                        */}
+{/* ====================================================== */}
+{pendientesFacturar.length>0&&(
+  <>
+    <strong>Pendiente de facturar:</strong>
+    <ul>
+      {pendientesFacturar.map(a=>(
+        <li key={a.productoId}>
+          {a.codigo} - {a.descripcion}: {a.cantidad}
+        </li>
+      ))}
+    </ul>
+    <p style={{fontSize:13}}>
+      Si ya existe una factura, vincúlela. Si registra una nueva,
+      el inventario se descontará según las entregas del pedido.
+    </p>
+  </>
+)}
 
-        {/* BOTONES DE FACTURACIÓN */}
-        <div className={prefijo+"-acciones"}>
-          {pendientes.length>0&&(
-            <button className={prefijo+"-boton"}
-              style={estiloAccion} type="button" onClick={registrarVenta}>
-              REGISTRAR VENTA
-            </button>
-          )}
+{/* ====================================================== */}
+{/* ACCIONES DE FACTURACIÓN                                */}
+{/* ====================================================== */}
+<div className={prefijo+"-acciones"}>
+  {pendientesFacturar.length>0&&(
+    <button
+      className={prefijo+"-boton"}
+      style={estiloAccion}
+      type="button"
+      onClick={registrarVenta}
+    >
+      REGISTRAR VENTA DEL PEDIDO
+    </button>
+  )}
           {f.faltaFacturar&&(
             <>
               <button className={prefijo+"-boton"}
