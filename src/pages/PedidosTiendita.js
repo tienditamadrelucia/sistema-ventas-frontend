@@ -13,6 +13,7 @@ import {
   cancelarPedido
 } from "../services/pedidosAPI";
 import "./PedidosTiendita.css";
+import WhatsAppPedido from "../components/Pedidos/WhatsAppPedido";
 
 const SEDE = "TIENDITA";
 function fechaHoraPedido(fecha=new Date()){
@@ -1184,6 +1185,12 @@ const despachosPendientes = directa ? [] : envios.filter(
             >
               VOLVER A PEDIDOS
             </button>
+            <WhatsAppPedido
+              key={pedido._id}
+              pedido={pedido}
+              sede={SEDE}
+              prefijo="pt"
+              deshabilitado={procesando||Boolean(operacion)}/>
           </div>
 
           <fieldset className="pt-seccion">

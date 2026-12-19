@@ -8,6 +8,7 @@ import {
   conciliarDespachoPedido,entregarPedidoCliente
 } from "../services/pedidosAPI";
 import "./PedidosMonasterio.css";
+import WhatsAppPedido from "../components/Pedidos/WhatsAppPedido";
 
 const SEDE = "MONASTERIO";
 function fechaHoraActualPedido(){
@@ -513,6 +514,12 @@ export default function PedidosMonasterio() {
           <div className="pm-acciones">
             <button className="pm-volver" disabled={procesando}
               onClick={cerrarPedido}>VOLVER A PEDIDOS</button>
+              <WhatsAppPedido
+                key={pedido._id}
+                pedido={pedido}
+                sede={SEDE}
+                prefijo="pm"
+                deshabilitado={procesando||Boolean(operacion)}/>
               {pedido.sedeOrigen==="MONASTERIO"&&pedido.estado==="SIN_ENVIAR"&&(
               <button className="pm-boton" disabled={procesando||Boolean(operacion)}
                 onClick={()=>navigate("/registrar-pedido-monasterio",{state:{pedidoId:pedido._id}})}>
