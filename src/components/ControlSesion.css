@@ -10,7 +10,7 @@
   --cs-seccion:#Ffffff;
   --cs-principal:#FC9E9B;
   --cs-secundario:#FC9E9B;
-  --cs-texto-principal:#000000;
+  --cs-texto-principal:#FFFFFF;
 }
 .cs-fondo{
   position:fixed;
