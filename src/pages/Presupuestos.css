@@ -1,0 +1,36 @@
+/* PALETA OFICIAL Y ESTILOS COMPLEMENTARIOS DE VENTAS */
+.registro-venta.presupuesto-rapido{--rv-principal:#84B09C;--rv-cabecera:#F9CEAE;--rv-volver:#FC9E9B;--pr-accion:#84B09C;--rv-texto:#000000;max-width:1150px;display:grid;gap:12px;padding:12px 12px 60px;background:#FFFFFF;color:#000000;font-family:Arial,sans-serif}
+.registro-venta.presupuesto-rapido.rv-monasterio{--rv-principal:#B8862D;--rv-cabecera:#E8D1A5;--rv-volver:#5A2D16;--pr-accion:#5A2D16}
+.presupuesto-rapido .rv-titulo{margin:0;padding:10px 14px;background:var(--rv-principal);border:0;border-radius:7px}
+.presupuesto-rapido .rv-titulo h1{color:#000000;font-size:24px}
+.presupuesto-rapido .rv-sede{background:transparent;color:#FFFFFF}
+.presupuesto-rapido .rv-panel{border-color:#CCCCCC;overflow:visible}
+.presupuesto-rapido .rv-panel h2{background:var(--rv-cabecera);color:#000000;border-radius:6px 6px 0 0}
+.presupuesto-rapido .rv-panel input{background:#FFFFFF;color:#000000;border-color:#AAAAAA}
+.presupuesto-rapido .pr-entrada{display:grid;grid-template-columns:minmax(0,1fr) 110px 125px auto;gap:10px;align-items:end}
+.presupuesto-rapido .pr-buscador{position:relative}
+.presupuesto-rapido .pr-resultados{position:absolute;top:100%;left:0;right:0;z-index:10;margin:3px 0 0;padding:0;max-height:240px;overflow:auto;list-style:none;background:#FFFFFF;border:1px solid #AAAAAA;border-radius:5px}
+.presupuesto-rapido .pr-resultados li{padding:9px;border-bottom:1px solid #CCCCCC;cursor:pointer}
+.presupuesto-rapido .pr-resultados li.pr-activo{background:var(--rv-cabecera);color:#000000}
+.presupuesto-rapido .pr-ayuda,.presupuesto-rapido .pr-tasas{font-size:12px;margin:8px 0 0;text-align:center}
+.presupuesto-rapido .rv-tabla{max-height:clamp(160px,42vh,420px);overflow:auto;border-radius:7px}
+.presupuesto-rapido table{min-width:590px;font-family:Arial,sans-serif}
+.presupuesto-rapido th,.presupuesto-rapido td{border-color:#CCCCCC;color:#000000}
+.presupuesto-rapido tbody tr,.presupuesto-rapido tbody tr:nth-child(even){background:#FFFFFF}
+.presupuesto-rapido .pr-editable{width:120px}
+.presupuesto-rapido .pr-editable input{text-align:right}
+.presupuesto-rapido input[aria-invalid="true"]{outline:2px solid #FC9E9B}
+.presupuesto-rapido .pr-error{font-size:13px;padding:8px;margin:0;background:var(--rv-principal);color:#FFFFFF;font-weight:bold}
+.presupuesto-rapido .pr-centrado{text-align:center}
+.presupuesto-rapido .pr-totales{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));text-align:center}
+.presupuesto-rapido .pr-totales>div{padding:14px 6px;border-right:1px solid #CCCCCC;font-size:13px;font-weight:bold}
+.presupuesto-rapido .pr-totales>div:last-child{border:0}
+.presupuesto-rapido .pr-totales strong{display:block;font-size:clamp(18px,3vw,28px);margin-top:6px;overflow-wrap:anywhere}
+.presupuesto-rapido .pr-tasas{border-top:1px solid #CCCCCC;margin:0;padding:8px}
+.presupuesto-rapido .pr-tasas button{margin-left:8px}
+.registro-venta.presupuesto-rapido button.rv-boton-principal{background:var(--pr-accion);border-color:var(--pr-accion);color:#FFFFFF}
+.presupuesto-rapido .pr-botones{justify-content:center;margin:0}
+.presupuesto-rapido .rv-procesando,.presupuesto-rapido .pr-aviso{position:fixed;bottom:0;left:0;right:0;z-index:999999;margin:0;padding:10px;text-align:center;background:var(--rv-principal);color:#FFFFFF;font:bold 14px Arial,sans-serif;border-radius:6px 6px 0 0}
+.presupuesto-rapido .pr-aviso.pr-positivo{background:var(--rv-volver)}
+.presupuesto-rapido .pr-aviso button{background:transparent;color:#FFFFFF;border:0;padding:0 10px;min-height:24px;font-size:19px}
+@media(max-width:650px){.presupuesto-rapido .pr-entrada{grid-template-columns:1fr 1fr}.presupuesto-rapido .pr-buscador,.presupuesto-rapido .pr-entrada>button{grid-column:1/-1}.presupuesto-rapido .pr-totales>div{font-size:11px}.presupuesto-rapido .rv-titulo h1{font-size:19px}}

@@ -59,6 +59,7 @@ import PedidosMonasterio from "./pages/PedidosMonasterio";
 import PedidosTiendita from "./pages/PedidosTiendita";
 import RegularizarEntradasPedidos from "./pages/RegularizarEntradasPedidos";
 import ControlSesion from "./components/ControlSesion";
+import Presupuestos from "./pages/Presupuestos";
 
 function App() { 
 
@@ -178,8 +179,9 @@ function App() {
             ?<RegularizarEntradasPedidos/>
             :<Navigate to={localStorage.getItem("sede")==="MONASTERIO"?"/menu-monasterio":"/menu"} replace/>
             }
-          </ProtectedRoute>
+          </ProtectedRoute>          
         }/>
+        <Route path="/presupuestos" element={<ProtectedRoute><Presupuestos /></ProtectedRoute>} />
         </Routes>
     </BrowserRouter>
   );

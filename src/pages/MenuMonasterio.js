@@ -550,6 +550,14 @@ function MenuMonasterio() {
             </>
           )}
 
+          {/* PRESUPUESTOS */}
+          <button style={botonPrincipalSimple} onClick={async()=>{
+              await registrarAccion("Entró al módulo PRESUPUESTOS");
+              navigate("/presupuestos");
+            }}>
+            PRESUPUESTOS
+          </button>
+
           {/* VENTAS */}
           <button
             style={botonPrincipal}
