@@ -527,6 +527,7 @@ const cambiarVerificacion = async (accion) => {
           <tr>
             <th>Fecha</th>
             <th>Factura</th>
+            <th>Pedido</th>
             <th>Cliente</th>
             <th>Código</th>
             <th>Descripción</th>
@@ -550,10 +551,12 @@ const cambiarVerificacion = async (accion) => {
               <>
                 <td>{item.venta.fecha?.slice(0, 10).split("-").reverse().join("/")}</td>
                 <td>{item.venta.factura}</td>
+                 <td>{(item.pedidos||[]).join(", ")}</td>
                 <td>{item.clienteNombre}</td>
               </>
             ) : (
               <>
+                <td></td>
                 <td></td>
                 <td></td>
                 <td></td>
@@ -586,7 +589,7 @@ const cambiarVerificacion = async (accion) => {
 
       {/* FILA DE PAGO */}
       <tr key={`pago-${item.venta.factura}`}>
-        <td colSpan="11" style={{ textAlign: "right", background: "#f0f0f0" }}>          
+        <td colSpan="12" style={{ textAlign: "right", background: "#f0f0f0" }}>
         <strong>
           {item.pagos && (
           <div style={{ fontFamily: "Roboto Mono", whiteSpace: "pre" }}>
