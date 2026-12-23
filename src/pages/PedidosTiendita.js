@@ -347,6 +347,7 @@ export default function PedidosTiendita() {
   const [observaciones, setObservaciones] = useState("");
   const [recibidoPor, setRecibidoPor] = useState("");
   const [motivo, setMotivo] = useState("");
+  const [sinAnticipo,setSinAnticipo]=useState(false);
   const [fotografias, setFotografias] = useState([]);
 
   const [procesando, setProcesando] = useState(false);
@@ -442,6 +443,7 @@ export default function PedidosTiendita() {
   setObservaciones("");
   setRecibidoPor("");
   setMotivo("");
+  setSinAnticipo(false);
   setFotografias([]);
   setFechaManual(false);
   setFechaRecepcion("");
@@ -592,6 +594,7 @@ export default function PedidosTiendita() {
   // =====================================================
 
   function abrirCancelacion() {
+    if(procesando||operacionEnCurso.current||!puedeCancelar)return;
     limpiarOperacion();
     setError("");
     setMensaje("");
@@ -892,7 +895,12 @@ function guardarCorreccionFechas(){
   // =====================================================
 
   function guardarCancelacion() {
+    if(procesando||operacionEnCurso.current||!puedeCancelar)return;
     setError("");
+    if(cancelacionEspecial&&!sinAnticipo){
+      setError("Confirme que el cliente no ha realizado ningún pago ni anticipo.");
+      return;
+    }
 
     if (!motivo.trim()) {
       setError("Indique el motivo de la cancelación.");
@@ -907,7 +915,9 @@ function guardarCorreccionFechas(){
           motivo: motivo.trim()
         }
       ),
-      `¿Está segura de cancelar el pedido ${numeroPedido(pedido)}?`,
+      cancelacionEspecial
+        ?`¿Cancelar el pedido ${numeroPedido(pedido)}? La mercancía permanecerá en el inventario de Tiendita.`
+        :`¿Está segura de cancelar el pedido ${numeroPedido(pedido)}?`,
       "Pedido cancelado correctamente."
     );
   }
@@ -948,14 +958,16 @@ const puedeEntregar = activo && !directa &&
   pedido.articulos.some(a =>
     diferencia(a.cantidadRecibida, a.cantidadEntregada) > 0
   );
-const puedeCancelar = activo && origenTiendita &&
-  !pedido.fechaInicioElaboracion && !envios.length &&
-  pedido.articulos.every(a =>
-    Number(a.cantidadPreparada || 0) === 0 &&
-    Number(a.cantidadEnviada || 0) === 0 &&
-    Number(a.cantidadRecibida || 0) === 0 &&
-    Number(a.cantidadEntregada || 0) === 0
-  );
+const sinFactura=Array.isArray(pedido?.facturacion?.facturas)&&pedido.facturacion.facturas.length===0;
+const cancelacionEspecial=activo&&origenTiendita&&esAdministrador&&sinFactura&&
+  pedido.estado==="RECIBIDO_COMPLETAMENTE"&&pedido.articulos.length>0&&
+  pedido.articulos.every(a=>a.cantidad>0&&a.cantidadRecibida>=a.cantidad&&
+    a.cantidadEnviada===a.cantidadRecibida&&Number(a.cantidadEntregada||0)===0);
+const puedeCancelar=cancelacionEspecial||(activo&&origenTiendita&&
+  !pedido.facturacion?.facturas?.length&&!pedido.fechaInicioElaboracion&&!envios.length&&
+  pedido.articulos.every(a=>Number(a.cantidadPreparada||0)===0&&
+    Number(a.cantidadEnviada||0)===0&&Number(a.cantidadRecibida||0)===0&&
+    Number(a.cantidadEntregada||0)===0));
 const despachosPendientes = directa ? [] : envios.filter(
   envio => envio.estado === "ENVIADO"
 );
@@ -1237,6 +1249,7 @@ const despachosPendientes = directa ? [] : envios.filter(
 
             {pedido.estado === "CANCELADO" && (
               <p className="pt-error">
+                <strong>Fecha de cancelación:</strong> {fechaTexto(pedido.fechaCancelacion)}<br/>
                 <strong>Motivo de cancelación:</strong>{" "}
                 {pedido.motivoCancelacion}
               </p>
@@ -1712,12 +1725,23 @@ const despachosPendientes = directa ? [] : envios.filter(
                 El pedido quedará cancelado y se conservará
                 su historial.
               </p>
+              {cancelacionEspecial&&(
+                <>
+                  <p className="pt-aviso">La mercancía recibida permanecerá en el inventario de Tiendita. No se generará una devolución de dinero ni una nueva entrada.</p>
+                  <label>
+                    <input type="checkbox" checked={sinAnticipo}
+                      onChange={e=>setSinAnticipo(e.target.checked)}/>
+                    {" "}Confirmo que he verificado que el cliente no ha realizado pagos ni anticipos.
+                  </label>
+                </>
+              )}
 
               <label className="pt-campo">
                 Motivo de la cancelación (obligatorio)
 
                 <textarea
                   rows="4"
+                  maxLength={2000}
                   value={motivo}
                   onChange={e =>
                     setMotivo(e.target.value)
@@ -1728,9 +1752,10 @@ const despachosPendientes = directa ? [] : envios.filter(
               <div className="pt-acciones">
                 <button
                   className="pt-volver"
+                  disabled={procesando||!motivo.trim()||(cancelacionEspecial&&!sinAnticipo)}
                   onClick={guardarOperacion}
                 >
-                  CONFIRMAR CANCELACIÓN
+                  {procesando?"PROCESANDO...":"CONFIRMAR CANCELACIÓN"}
                 </button>
 
                 <button
