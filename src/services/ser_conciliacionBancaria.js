@@ -5,7 +5,9 @@ const API=`${API_URL}/api/conciliacion-bancaria`;
 export async function solicitarConciliacion(ruta,parametros={},datos){
   const query=new URLSearchParams();
   for(const [clave,valor] of Object.entries(parametros)){
-    if(valor!==undefined&&valor!==null&&valor!=="")query.set(clave,String(valor));
+    if(valor!==undefined&&valor!==null&&valor!==""){
+      query.set(clave,String(valor));
+    }
   }
   const url=API+ruta+(query.toString()?"?"+query.toString():"");
   const res=await fetch(url,{
@@ -53,11 +55,10 @@ export const CLASIFICACIONES_BANCARIAS={
 export function formatoUnidades(unidades,moneda){
   if(!Number.isSafeInteger(unidades))return "—";
   const decimales=moneda==="USDT"?8:2;
-  const absoluto=BigInt(Math.abs(unidades));
-  const divisor=10n**BigInt(decimales);
-  const entero=absoluto/divisor;
-  const fraccion=(absoluto%divisor).toString().padStart(decimales,"0");
-  const agrupado=new Intl.NumberFormat("es-VE").format(entero);
+  const digitos=String(Math.abs(unidades)).padStart(decimales+1,"0");
+  const entero=digitos.slice(0,-decimales);
+  const fraccion=digitos.slice(-decimales);
+  const agrupado=new Intl.NumberFormat("es-VE").format(Number(entero));
   return (unidades<0?"-":"")+agrupado+","+fraccion;
 }
 
@@ -76,8 +77,10 @@ export function importeUnidades(valor,moneda,permitirCero=false){
     throw new Error("Ingrese un importe sin separadores de miles.");
   }
   const [e,f=""]=texto.split(".");
-  if(f.length>d)throw new Error("El importe admite hasta "+d+" decimales.");
-  const unidades=Number(BigInt(e+f.padEnd(d,"0")));
+  if(f.length>d){
+    throw new Error("El importe admite hasta "+d+" decimales.");
+  }
+  const unidades=Number(e+f.padEnd(d,"0"));
   if(!Number.isSafeInteger(unidades)||(!permitirCero&&unidades<=0)){
     throw new Error("Importe inválido.");
   }
