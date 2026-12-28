@@ -19,6 +19,7 @@ function MenuMonasterio() {
   const [openUsuarios, setOpenUsuarios] = useState(false);
   const [openProductos, setOpenProductos] = useState(false);
   const [openAdministracion, setOpenAdministracion] = useState(false);
+  const [openBancario,setOpenBancario]=useState(false);
   const [procesando, setProcesando] = useState(false);
   const [openPedidos, setOpenPedidos] = useState(false);
   
@@ -472,6 +473,22 @@ function MenuMonasterio() {
           </button>
             </>
           )}        
+
+          {/* CONTROL BANCARIO */}
+            <button style={botonPrincipal} onClick={()=>setOpenBancario(!openBancario)}>
+                CONTROL BANCARIO
+              <span>{openBancario?"▲":"▼"}</span>
+            </button>
+
+          {openBancario&&(
+            <button style={botonSubmenu}
+                onClick={async()=>{
+                await registrarAccion("Ingresó al módulo Conciliación Bancaria");
+                navigate("/conciliacion-bancaria");
+              }}>
+              Conciliación bancaria
+            </button>
+          )}
 
           {/* CLIENTES */}
           <button 

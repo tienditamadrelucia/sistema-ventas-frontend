@@ -21,6 +21,7 @@ import Tasas from "./pages/Tasas";
 import Prueba from "./pages/Prueba";
 import Consulta from "./pages/Consulta";
 import Caja from "./pages/Caja";
+import ConciliacionBancaria from "./pages/ConciliacionBancaria";
 import Gastos from "./pages/Gastos";
 import Ingresos from "./pages/Ingresos";
 import DiarioVentas from "./pages/DiarioVentas";
@@ -134,6 +135,7 @@ function App() {
         <Route path="/prueba" element={<ProtectedRoute><Prueba /></ProtectedRoute>} />
         <Route path="/consulta" element={<ProtectedRoute><Consulta /></ProtectedRoute>} />
         <Route path="/caja" element={<ProtectedRoute><Caja /></ProtectedRoute>} />
+        <Route path="/conciliacion-bancaria" element={<ProtectedRoute><ConciliacionBancaria /></ProtectedRoute>}/>
         <Route path="/gastos" element={<ProtectedRoute><Gastos /></ProtectedRoute>} />
         <Route path="/ingresos" element={<ProtectedRoute><Ingresos /></ProtectedRoute>} />
         <Route path="/diarioventas" element={<ProtectedRoute><DiarioVentas /></ProtectedRoute>} />

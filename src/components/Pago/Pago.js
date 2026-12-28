@@ -137,7 +137,8 @@ function Icono({ tipo, tamano = 24 }) {
 const METODOS = {
   USD: [
     { id: "efectivoD", nombre: "Efectivo" },
-    { id: "zelle", nombre: "Zelle", referencia: "referenciaZ", banco: "bancoZ" }
+    { id: "zelle", nombre: "Zelle", referencia: "referenciaZ", banco: "bancoZ" },
+    {id:"paypal",nombre:"PayPal",referencia:"referenciaPaypal"}
   ],
   COP: [
     { id: "efectivoP", nombre: "Efectivo" },
@@ -391,7 +392,8 @@ const Pago = ({
       : Math.abs(diferenciaUSD) <= TOLERANCIA_USD + 0.000001);
 
   // MÉTODOS DISPONIBLES
-  const metodosDisponibles = METODOS[monedaSeleccionada] || [];
+  const metodosDisponibles = (METODOS[monedaSeleccionada] || [])
+  .filter(metodo => metodo.id !== "paypal" || esMonasterio);
 
   const metodoActual = metodosDisponibles.find(
     item => item.id === metodoSeleccionado

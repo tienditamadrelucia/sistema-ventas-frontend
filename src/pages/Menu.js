@@ -273,36 +273,16 @@ function Menu(){
         )}
 
         {/* CONTROL BANCARIO */}
-        <button style={botonPrincipal} onClick={()=>setOpenBancario(!openBancario)}>
-          CONTROL BANCARIO
-          <span>{openBancario?"▲":"▼"}</span>
-        </button>
+          <button style={botonPrincipal} onClick={()=>setOpenBancario(!openBancario)}>
+              CONTROL BANCARIO
+            <span>{openBancario?"▲":"▼"}</span>
+          </button>
+
         {openBancario&&(
-          <>
-            <button style={botonSubmenu} onClick={()=>ingresar("/pagos","Ingresó al módulo Consultar Pagos Electrónicos")}>
-              Consultar Pagos Electrónicos
-            </button>
-            {esAdministrador&&(
-              <>
-                <button style={botonSubmenu} onClick={()=>{
-                  navigate("/bancarios");
-                  Promise.resolve()
-                    .then(()=>registrarAccion("Entró al módulo Registrar Movimientos Bancarios"))
-                    .catch(error=>console.error("Error registrando acción:",error));
-                }}>
-                  Registrar Movimientos Bancarios
-                </button>
-                <button style={botonSubmenu} onClick={()=>{
-                  navigate("/conciliar");
-                  Promise.resolve()
-                    .then(()=>registrarAccion("Entró al módulo Conciliar Movimientos"))
-                    .catch(error=>console.error("Error registrando acción:",error));
-                }}>
-                  Conciliar Movimientos
-                </button>
-              </>
-            )}
-          </>
+          <button style={botonSubmenu}
+              onClick={()=>ingresar("/conciliacion-bancaria","Ingresó al módulo Conciliación Bancaria")}>
+            Conciliación bancaria
+          </button>
         )}
 
         {/* CLIENTES */}
