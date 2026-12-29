@@ -330,6 +330,8 @@ export default function PedidosTiendita() {
   const [horaRecepcion,setHoraRecepcion]=useState("");
   const [fechaDespacho,setFechaDespacho]=useState("");
   const [horaDespacho,setHoraDespacho]=useState("");
+  const [fechaEntregaReal,setFechaEntregaReal]=useState("");
+  const [horaEntregaReal,setHoraEntregaReal]=useState("");
   const [pedidos, setPedidos] = useState([]);
   const [pedido, setPedido] = useState(null);
   const [envios, setEnvios] = useState([]);
@@ -450,6 +452,8 @@ export default function PedidosTiendita() {
   setHoraRecepcion("");
   setFechaDespacho("");
   setHoraDespacho("");
+  setFechaEntregaReal("");
+  setHoraEntregaReal("");
 }
 
   // =====================================================
@@ -575,6 +579,9 @@ export default function PedidosTiendita() {
     setMensaje("");
 
     setOperacion("ENTREGAR");
+    const actual=fechaHoraPedido();
+      setFechaEntregaReal(actual.fecha);
+      setHoraEntregaReal(actual.hora);
 
     setCantidades(Object.fromEntries(
       pedido.articulos.map(a => [
@@ -875,6 +882,17 @@ function guardarCorreccionFechas(){
         observaciones: observaciones.trim(),
         articulos
       };
+
+      if(fechaManual){
+       if(!esAdministrador)throw new Error("Solo la administradora puede modificar la fecha.");
+          if(!fechaEntregaReal||!horaEntregaReal)throw new Error("Indique la fecha y hora real de entrega.");
+            const actual=fechaHoraPedido();
+              if(`${fechaEntregaReal}T${horaEntregaReal}`>`${actual.fecha}T${actual.hora}`){
+                throw new Error("No puede registrar una entrega con fecha futura.");
+              }
+            datos.fechaEntregaReal=fechaEntregaReal;
+          datos.horaEntregaReal=horaEntregaReal;
+        }
 
       ejecutar(
         () => entregarPedidoCliente(
@@ -1612,6 +1630,38 @@ const despachosPendientes = directa ? [] : envios.filter(
               disabled={procesando}
             >
               <legend>Entrega del pedido al cliente</legend>
+              <fieldset className="pt-subseccion">
+              <legend>Fecha y hora real de entrega</legend>
+              {esAdministrador&&(
+                <label>
+                  <input type="checkbox" checked={fechaManual}
+                    onChange={e=>{
+                    const actual=fechaHoraPedido();
+                      setFechaEntregaReal(actual.fecha);
+                      setHoraEntregaReal(actual.hora);
+                      setFechaManual(e.target.checked);
+                      }}/>
+                      {" "}Registrar con otra fecha y hora
+                </label>
+                )}
+                <div className="pt-grid-dos">
+                  <label className="pt-campo">
+                    Fecha real de entrega
+                    <input type="date"
+                        value={fechaManual?fechaEntregaReal:fechaHoraPedido().fecha}
+                        max={fechaHoraPedido().fecha}
+                        disabled={!esAdministrador||!fechaManual||procesando}
+                        onChange={e=>setFechaEntregaReal(e.target.value)}/>
+                  </label>
+                  <label className="pt-campo">
+                    Hora real de entrega
+                    <input type="time"
+                      value={fechaManual?horaEntregaReal:fechaHoraPedido().hora}
+                      disabled={!esAdministrador||!fechaManual||procesando}
+                      onChange={e=>setHoraEntregaReal(e.target.value)}/>
+                  </label>
+                </div>
+              </fieldset>
 
               <label className="pt-campo">
                 Nombre de la persona que recibe
@@ -1951,7 +2001,14 @@ const despachosPendientes = directa ? [] : envios.filter(
                     .reverse()
                     .map((h, i) => (
                       <tr key={h._id || i}>
-                        <td>{fechaTexto(h.fecha)}</td>
+                        <td>
+                          {fechaTexto(h.fecha)}
+                            {h.cambios?.fechaEntregaReal&&(
+                          <div style={{fontWeight:"bold",marginTop:4}}>
+                            Entrega real: {fechaTexto(h.cambios.fechaEntregaReal)}
+                          </div>
+                          )}
+                        </td>
 
                         <td>
                           {(h.accion || "").replaceAll("_", " ")}

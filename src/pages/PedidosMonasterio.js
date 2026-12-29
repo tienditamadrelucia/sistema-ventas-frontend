@@ -318,7 +318,17 @@ export default function PedidosMonasterio() {
       observaciones:observaciones.trim()
     };
     if(directa){
-      if(!recibidoPor.trim())throw new Error("Indique quién recibe el pedido.");
+  if(!recibidoPor.trim())throw new Error("Indique quién recibe el pedido.");
+  if(fechaManual){
+    if(!esAdministrador)throw new Error("Solo la administradora puede modificar la fecha.");
+    if(!fechaDespacho||!horaDespacho)throw new Error("Indique la fecha y hora real de entrega.");
+    const actual=fechaHoraActualPedido();
+    if(`${fechaDespacho}T${horaDespacho}`>`${actual.fecha}T${actual.hora}`){
+      throw new Error("No puede registrar una entrega con fecha futura.");
+    }
+    datos.fechaEntregaReal=fechaDespacho;
+    datos.horaEntregaReal=horaDespacho;
+  }
       ejecutar(
         ()=>entregarPedidoCliente(pedido._id,{
           ...datos,recibidoPor:recibidoPor.trim()
@@ -640,40 +650,38 @@ export default function PedidosMonasterio() {
           {["DESPACHAR", "ENTREGAR"].includes(operacion) && (
             <fieldset className="pm-seccion pm-seccion-amplia" disabled={procesando}>
               <legend>{directa ? "Despachar al cliente" : "Despachar pedido a la Tiendita"}</legend>
-              {!directa&&(
-  <fieldset className="pm-subseccion">
-    <legend>Fecha y hora del despacho</legend>
-    {esAdministrador&&(
-      <label>
-        <input type="checkbox" checked={fechaManual}
-          onChange={e=>{
-            const actual=fechaHoraActualPedido();
-            setFechaDespacho(actual.fecha);
-            setHoraDespacho(actual.hora);
-            setFechaManual(e.target.checked);
-          }}/>
-        {" "}Registrar con otra fecha y hora
-      </label>
-    )}
-    <div className="pm-grid-dos">
-      <label className="pm-campo">
-        Fecha del despacho
-        <input type="date"
-          value={fechaManual?fechaDespacho:fechaHoraActualPedido().fecha}
-          max={fechaHoraActualPedido().fecha}
-          disabled={!esAdministrador||!fechaManual||procesando}
-          onChange={e=>setFechaDespacho(e.target.value)}/>
-      </label>
-      <label className="pm-campo">
-        Hora del despacho
-        <input type="time"
-          value={fechaManual?horaDespacho:fechaHoraActualPedido().hora}
-          disabled={!esAdministrador||!fechaManual||procesando}
-          onChange={e=>setHoraDespacho(e.target.value)}/>
-      </label>
-    </div>
-  </fieldset>
-)}
+              <fieldset className="pm-subseccion">
+              <legend>{directa?"Fecha y hora real de entrega":"Fecha y hora del despacho"}</legend>
+                {esAdministrador&&(
+                  <label>
+                    <input type="checkbox" checked={fechaManual}
+                      onChange={e=>{
+                      const actual=fechaHoraActualPedido();
+                        setFechaDespacho(actual.fecha);
+                        setHoraDespacho(actual.hora);
+                        setFechaManual(e.target.checked);
+                    }}/>
+                    {" "}Registrar con otra fecha y hora
+                  </label>
+                )}
+                <div className="pm-grid-dos">
+                  <label className="pm-campo">
+                    {directa?"Fecha real de entrega":"Fecha del despacho"}
+                    <input type="date"
+                      value={fechaManual?fechaDespacho:fechaHoraActualPedido().fecha}
+                      max={fechaHoraActualPedido().fecha}
+                      disabled={!esAdministrador||!fechaManual||procesando}
+                      onChange={e=>setFechaDespacho(e.target.value)}/>
+                  </label>
+                  <label className="pm-campo">
+                    {directa?"Hora real de entrega":"Hora del despacho"}
+                    <input type="time"
+                      value={fechaManual?horaDespacho:fechaHoraActualPedido().hora}
+                      disabled={!esAdministrador||!fechaManual||procesando}
+                      onChange={e=>setHoraDespacho(e.target.value)}/>
+                  </label>
+                </div>
+              </fieldset>
               <p>
                 Verifique las cantidades que desea {directa ? "entregar" : "despachar"}.
                 Puede modificarlas si realiza una {directa ? "entrega" : "operación"} parcial.
@@ -834,7 +842,14 @@ export default function PedidosMonasterio() {
                 <tbody>
                   {[...(pedido.historial || [])].reverse().map((h, i) => (
                     <tr key={h._id || i}>
-                      <td>{fechaTexto(h.fecha)}</td>
+                      <td>
+                        {fechaTexto(h.fecha)}
+                        {h.cambios?.fechaEntregaReal&&(
+                        <div style={{fontWeight:"bold",marginTop:4}}>
+                          Entrega real: {fechaTexto(h.cambios.fechaEntregaReal)}
+                        </div>
+                        )}
+                      </td>
                       <td>{(h.accion || "").replaceAll("_", " ")}</td>
                       <td>{h.sede}</td>
                       <td>{h.responsable?.nombre || "—"}</td>
