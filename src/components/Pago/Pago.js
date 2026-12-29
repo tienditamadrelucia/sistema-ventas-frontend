@@ -156,29 +156,9 @@ const METODOS = {
 };
 
 // LISTA DE BANCOS
-const BANCOS = [
-  "100% Activo",
-  "Agrícola de Venezuela",
-  "Bancamiga",
-  "Bancaribe",
-  "Bancolombia",
-  "Bancrecer",
-  "Banesco",
-  "BANFANB",
-  "Bangente",
-  "Banplus",
-  "Bicentenario del Pueblo",
-  "Caroní",
-  "DelSur",
-  "Exterior",
-  "Fondo Común",
-  "Mercantil",
-  "Mi Banco",
-  "Nacional de Crédito",
-  "Provincial",
-  "Sofitasa",
-  "Tesoro",
-  "Venezolano de Crédito",
+const BANCOS = [  
+  "Bancolombia",  
+  "Nacional de Crédito",  
   "Venezuela",
   "Zelle"
 ];
@@ -1144,14 +1124,14 @@ return (
 
               {metodoActual.banco && (
                 <div style={{ flex: "1 1 170px" }}>
-                  <label style={estilos.etiqueta}>Banco</label>
+                  <label style={estilos.etiqueta}>Banco Receptor</label>
                   <select
                     value={banco}
                     disabled={guardando}
                     onChange={e => setBanco(e.target.value)}
                     style={estilos.campo}
                   >
-                    <option value="">Seleccione el banco</option>
+                    <option value="">Seleccione el banco receptor</option>
                     {banco && !BANCOS.includes(banco) && (
                       <option value={banco}>{banco}</option>
                     )}
@@ -1269,7 +1249,7 @@ return (
                   <tr>
                     <th style={estilos.th}>Moneda</th>
                     <th style={estilos.th}>Forma de pago</th>
-                    <th style={estilos.th}>Referencia / Banco</th>
+                    <th style={estilos.th}>Referencia / Banco receptor</th>
                     <th style={estilos.th}>Monto</th>
                     <th style={estilos.th}>Equiv. USD</th>
                     <th style={estilos.th}>Acción</th>
