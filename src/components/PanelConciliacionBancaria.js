@@ -818,6 +818,60 @@ function Anular({movimiento,ejecutar,terminar}){
   </>;
 }
 
+// CLASIFICAR MOVIMIENTOS SIN FACTURA
+function Clasificar({cuenta,movimiento,ejecutar,terminar}){
+  const [clasificacion,setClasificacion]=useState("TRASPASO_PROPIO");
+  const [sede,setSede]=useState(
+    cuenta.sedesOperacion.length===1?cuenta.sedesOperacion[0]:""
+  );
+  const [motivo,setMotivo]=useState("");
+  return <>
+    <div className="cb-filtros">
+      <Fila nombre="Clasificación">
+        <select value={clasificacion}
+          onChange={e=>setClasificacion(e.target.value)}>
+          {Object.entries(CLASIFICACIONES_BANCARIAS).map(([k,v])=>
+            <option key={k} value={k}>{v}</option>)}
+        </select>
+      </Fila>
+      {cuenta.sedesOperacion.length>1&&
+        <Fila nombre="Sede (opcional)">
+          <select value={sede} onChange={e=>setSede(e.target.value)}>
+            <option value="">Sin especificar</option>
+            {cuenta.sedesOperacion.map(s=>
+              <option key={s}>{s}</option>)}
+          </select>
+        </Fila>
+      }
+      <Fila nombre={clasificacion==="OTRO"?"Motivo":"Observación (opcional)"}>
+        <textarea maxLength={1000} rows={2}
+          value={motivo}
+          onChange={e=>setMotivo(e.target.value)}/>
+      </Fila>
+    </div>
+    <p>No se creará una venta ni se vinculará una factura.</p>
+    <div className="cb-acciones cb-centro">
+      <button type="button" className="cb-principal"
+        disabled={clasificacion==="OTRO"&&!motivo.trim()}
+        onClick={()=>ejecutar(async()=>{
+          const r=await solicitarConciliacion(
+            "/movimientos/"+movimiento._id+"/conciliar",{},{
+              version:movimiento.__v,
+              tipo:"SIN_FACTURA",
+              modo:"MANUAL",
+              clasificacion,
+              sedeClasificacion:sede,
+              motivo
+            }
+          );
+          await terminar({...r,mensaje:"Movimiento clasificado correctamente."});
+        })}>
+        CONFIRMAR CLASIFICACIÓN
+      </button>
+    </div>
+  </>;
+}
+
 // =========================================================
 // PANEL PRINCIPAL
 // =========================================================
