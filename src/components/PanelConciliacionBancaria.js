@@ -85,62 +85,36 @@ function Registro({cuenta,hasta,ejecutar,terminar}){
 // =========================================================
 // CLASIFICAR MOVIMIENTOS SIN FACTURA
 // =========================================================
-function Clasificar({cuenta,movimiento,ejecutar,terminar}){
-  const [clasificacion,setClasificacion]=useState("TRASPASO_PROPIO");
-  const [sede,setSede]=useState(
-    cuenta.sedesOperacion.length===1?cuenta.sedesOperacion[0]:""
-  );
-  const [motivo,setMotivo]=useState("");
+const textoBanco=v=>String(v??"").trim();
 
-  return <>
-    <div className="cb-filtros">
-      <Fila nombre="Clasificación">
-        <select value={clasificacion}
-          onChange={e=>setClasificacion(e.target.value)}>
-          {Object.entries(CLASIFICACIONES_BANCARIAS).map(([k,v])=>(
-            <option key={k} value={k}>{v}</option>
-          ))}
-        </select>
-      </Fila>
-      {cuenta.sedesOperacion.length>1&&(
-        <Fila nombre="Sede (opcional)">
-          <select value={sede} onChange={e=>setSede(e.target.value)}>
-            <option value="">Sin especificar</option>
-            {cuenta.sedesOperacion.map(s=><option key={s}>{s}</option>)}
-          </select>
-        </Fila>
-      )}
-      <Fila nombre={clasificacion==="OTRO"?"Motivo":"Observación (opcional)"}>
-        <textarea maxLength={1000} rows={2} value={motivo}
-          onChange={e=>setMotivo(e.target.value)}/>
-      </Fila>
-    </div>
-    <p>No se creará una venta ni se vinculará una factura.</p>
-    <div className="cb-acciones cb-centro">
-      <button type="button" className="cb-principal"
-        disabled={clasificacion==="OTRO"&&!motivo.trim()}
-        onClick={()=>ejecutar(async()=>{
-          const r=await solicitarConciliacion(
-            "/movimientos/"+movimiento._id+"/conciliar",{},{
-              version:movimiento.__v,
-              tipo:"SIN_FACTURA",
-              modo:"MANUAL",
-              clasificacion,
-              sedeClasificacion:sede,
-              motivo
-            }
-          );
-          await terminar({...r,mensaje:"Movimiento clasificado correctamente."});
-        })}>
-        CONFIRMAR CLASIFICACIÓN
-      </button>
-    </div>
-  </>;
+function normalizarBancoPago(v){
+  const n=textoBanco(v).normalize("NFD")
+    .replace(/[\u0300-\u036f]/g,"")
+    .toUpperCase().replace(/[^A-Z0-9]/g,"");
+  const nombres={
+    BNC:"BNC",
+    NACIONALDECREDITO:"BNC",
+    BANCONACIONALDECREDITO:"BNC",
+    BDV:"BDV",
+    VENEZUELA:"BDV",
+    BANCODEVENEZUELA:"BDV",
+    BDT:"BDT",
+    TESORO:"BDT",
+    BANCODELTESORO:"BDT",
+    BINANCEPAY:"BINANCE"
+  };
+  return nombres[n]||n;
 }
 
-// =========================================================
-// CONCILIAR PAGOS Y LOTES DE PUNTO DE VENTA
-// =========================================================
+function tipoReferenciaPago(a,b){
+  const x=textoBanco(a),y=textoBanco(b);
+  if(x&&x===y)return "COMPLETA";
+  const digitos=v=>/^[0-9\s-]+$/.test(v)?v.replace(/[\s-]/g,""):"";
+  const nx=digitos(x),ny=digitos(y);
+  return nx.length>=6&&ny.length>=6&&nx.slice(-6)===ny.slice(-6)
+    ?"ULTIMOS_6":"";
+}
+
 function Conciliar({cuenta,movimiento,desde,hasta,ejecutar,notificar,terminar}){
   const [f,setF]=useState({desde,hasta,buscar:""});
   const [lista,setLista]=useState([]);
@@ -149,22 +123,69 @@ function Conciliar({cuenta,movimiento,desde,hasta,ejecutar,notificar,terminar}){
   const [automatico,setAutomatico]=useState(false);
   const [comision,setComision]=useState("");
   const [motivo,setMotivo]=useState("");
+  const [confirmarBanco,setConfirmarBanco]=useState(false);
 
   const total=seleccion.reduce((s,p)=>s+p.montoUnidades,0);
   let comisionUnidades=null;
   try{
     comisionUnidades=importeUnidades(comision,cuenta.moneda,true);
   }catch{}
+
   const diferencia=comisionUnidades===null
     ?null:movimiento.montoUnidades-total+comisionUnidades;
 
-  function buscar(){
+  const bancoDistinto=p=>Boolean(p.banco&&
+    normalizarBancoPago(p.banco)!==normalizarBancoPago(cuenta.banco));
+
+  const otraCuenta=p=>Boolean(p.cuentaId&&
+    String(p.cuentaId)!==String(cuenta._id));
+
+  const tipoReferencia=p=>tipoReferenciaPago(p.referencia,movimiento.referencia);
+
+  const evidenciaIndividual=p=>Boolean(p&&tipoReferencia(p)&&
+    p.metodo!=="PUNTO"&&
+    (movimiento.metodo?p.metodo===movimiento.metodo:
+      cuenta.metodos.length===1&&cuenta.metodos[0]===p.metodo)&&
+    p.montoUnidades===movimiento.montoUnidades&&
+    String(p.fecha).slice(0,10)<=String(movimiento.fecha).slice(0,10));
+
+  const pagoOtroBanco=seleccion.find(bancoDistinto);
+
+  const bancoConfirmable=Boolean(pagoOtroBanco&&seleccion.length===1&&
+    evidenciaIndividual(pagoOtroBanco)&&comisionUnidades===0);
+
+  const bloquearConfirmacion=Boolean(pagoOtroBanco&&
+    (!bancoConfirmable||!confirmarBanco||!motivo.trim()));
+
+  function impedimento(p){
+    if(seleccion.some(x=>x.clave===p.clave))return "";
+    if(bancoDistinto(p)){
+      if(!evidenciaIndividual(p)){
+        return "Banco distinto: no coinciden referencia, importe, método o fecha.";
+      }
+      if(seleccion.length){
+        return "Quite los otros pagos para confirmar este banco.";
+      }
+    }else{
+      if(otraCuenta(p))return "El pago corresponde a otra cuenta.";
+      if(pagoOtroBanco)return "Confirme el banco distinto por separado.";
+    }
+    return "";
+  }
+
+  function buscar(consulta=f.buscar){
     ejecutar(async()=>{
       if(!f.desde||!f.hasta||f.desde>f.hasta){
         throw new Error("Seleccione un período válido.");
       }
+      setLista([]);
+      setSeleccion([]);
+      setAutomatico(false);
+      setConfirmarBanco(false);
+      setBuscado(false);
       const r=await solicitarConciliacion("/pagos",{
         ...f,
+        buscar:consulta,
         sede:cuenta.sedesOperacion.length>1?"TODAS":cuenta.sedesOperacion[0],
         moneda:cuenta.moneda,
         metodo:movimiento.metodo||"TODOS",
@@ -172,18 +193,23 @@ function Conciliar({cuenta,movimiento,desde,hasta,ejecutar,notificar,terminar}){
       });
       setLista((r.pagos||[]).filter(p=>
         !p.conciliacionId&&p.ventaId&&
-        Number.isSafeInteger(p.montoUnidades)&&p.montoUnidades>0&&
-        cuenta.metodos.includes(p.metodo)&&
-        (!p.cuentaId||String(p.cuentaId)===String(cuenta._id))
+        Number.isSafeInteger(p.montoUnidades)&&
+        p.montoUnidades>0&&cuenta.metodos.includes(p.metodo)
       ));
       setBuscado(true);
-      setSeleccion([]);
-      setAutomatico(false);
     });
+  }
+
+  function buscarReferencia(){
+    const referencia=textoBanco(movimiento.referencia);
+    if(!referencia)return;
+    setF(a=>({...a,buscar:referencia}));
+    buscar(referencia);
   }
 
   function sugerir(){
     ejecutar(async()=>{
+      setConfirmarBanco(false);
       const r=await solicitarConciliacion(
         "/movimientos/"+movimiento._id+"/sugerencia"
       );
@@ -194,10 +220,15 @@ function Conciliar({cuenta,movimiento,desde,hasta,ejecutar,notificar,terminar}){
         notificar(r.mensaje||"No se encontró coincidencia exacta.",true);
         return;
       }
+      const pago={
+        ...r.pago,
+        cuenta:cuenta.nombre,
+        cuentaId:String(cuenta._id)
+      };
       setLista(anterior=>[
-        r.pago,...anterior.filter(p=>p.clave!==r.pago.clave)
+        pago,...anterior.filter(p=>p.clave!==pago.clave)
       ]);
-      setSeleccion([r.pago]);
+      setSeleccion([pago]);
       setComision("");
       setAutomatico(true);
       setBuscado(true);
@@ -205,7 +236,9 @@ function Conciliar({cuenta,movimiento,desde,hasta,ejecutar,notificar,terminar}){
   }
 
   function elegir(p){
+    if(impedimento(p))return;
     setAutomatico(false);
+    setConfirmarBanco(false);
     setSeleccion(a=>a.some(x=>x.clave===p.clave)
       ?a.filter(x=>x.clave!==p.clave):[...a,p]);
   }
@@ -219,6 +252,9 @@ function Conciliar({cuenta,movimiento,desde,hasta,ejecutar,notificar,terminar}){
         !Number.isSafeInteger(total)||!Number.isSafeInteger(diferencia)){
         throw new Error("Revise el total y la comisión.");
       }
+      if(bloquearConfirmacion){
+        throw new Error("Confirme el banco receptor e indique el motivo.");
+      }
       const r=await solicitarConciliacion(
         "/movimientos/"+movimiento._id+"/conciliar",{},{
           version:movimiento.__v,
@@ -226,7 +262,8 @@ function Conciliar({cuenta,movimiento,desde,hasta,ejecutar,notificar,terminar}){
           modo:automatico?"AUTOMATICA":"MANUAL",
           pagos:seleccion,
           comisionUnidades,
-          motivo
+          motivo,
+          confirmarBancoReceptor:Boolean(pagoOtroBanco&&confirmarBanco)
         }
       );
       await terminar(r);
@@ -244,63 +281,111 @@ function Conciliar({cuenta,movimiento,desde,hasta,ejecutar,notificar,terminar}){
           onChange={e=>setF(a=>({...a,hasta:e.target.value}))}/>
       </Fila>
       <Fila nombre="Buscar pago">
-        <input maxLength={150} placeholder="Factura, referencia o cliente"
+        <input maxLength={150}
+          placeholder="Factura, referencia o últimos 6 dígitos"
           value={f.buscar}
           onChange={e=>setF(a=>({...a,buscar:e.target.value}))}/>
       </Fila>
     </div>
 
     <div className="cb-acciones cb-centro">
-      <button type="button" onClick={buscar}>BUSCAR PAGOS</button>
-      <button type="button" onClick={sugerir}>BUSCAR COINCIDENCIA EXACTA</button>
+      <button type="button" onClick={()=>buscar()}>
+        BUSCAR PAGOS
+      </button>
+      <button type="button" disabled={!movimiento.referencia}
+        onClick={buscarReferencia}>
+        BUSCAR POR REFERENCIA
+      </button>
+      <button type="button" onClick={sugerir}>
+        BUSCAR COINCIDENCIA EXACTA
+      </button>
     </div>
 
-    {buscado&&(
-      <div className="cb-tabla">
-        <table>
-          <thead>
-            <tr>
-              <th>Seleccionar</th>
-              <th>Fecha</th>
-              <th>Sede</th>
-              <th>Factura</th>
-              <th>Cliente</th>
-              <th>Método</th>
-              <th>Referencia / lote</th>
-              <th>Monto</th>
-            </tr>
-          </thead>
-          <tbody>
-            {lista.map(p=>(
-              <tr key={p.clave}>
-                <td>
-                  <input type="checkbox"
-                    aria-label={"Seleccionar factura "+p.factura}
-                    checked={seleccion.some(s=>s.clave===p.clave)}
-                    onChange={()=>elegir(p)}/>
-                </td>
-                <td>{fechaVisible(p.fecha)}</td>
-                <td>{p.sede}</td>
-                <td>{p.factura}</td>
-                <td>{p.cliente||"—"}</td>
-                <td>{METODOS_BANCARIOS[p.metodo]}</td>
-                <td>
-                  {p.referencia||"—"}
-                  {p.lote&&<small>Lote: {p.lote}</small>}
-                  {p.alertas?.map(a=><small key={a}>{a}</small>)}
-                </td>
-                <td className="cb-numero">
-                  {monto(p.montoUnidades,p.moneda)}
-                </td>
-              </tr>
-            ))}
-            {!lista.length&&(
-              <tr><td colSpan={8}>No se encontraron pagos disponibles para conciliar.</td></tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-    )}
+    {buscado&&<div className="cb-tabla">
+      <table>
+        <thead>
+          <tr>
+            <th>Seleccionar</th>
+            <th>Fecha</th>
+            <th>Sede</th>
+            <th>Factura</th>
+            <th>Cliente</th>
+            <th>Método</th>
+            <th>Banco registrado</th>
+            <th>Cuenta sugerida</th>
+            <th>Referencia / lote</th>
+            <th>Monto</th>
+          </tr>
+        </thead>
+        <tbody>
+          {lista.map(p=>{
+            const impedido=impedimento(p);
+            const tipo=tipoReferencia(p);
+            return <tr key={p.clave}>
+              <td>
+                <input aria-label={"Seleccionar factura "+p.factura}
+                  type="checkbox" disabled={!!impedido}
+                  checked={seleccion.some(s=>s.clave===p.clave)}
+                  onChange={()=>elegir(p)}/>
+                {impedido&&<small>{impedido}</small>}
+              </td>
+              <td>{fechaVisible(p.fecha)}</td>
+              <td>{p.sede}</td>
+              <td>{p.factura}</td>
+              <td>{p.cliente||"—"}</td>
+              <td>{METODOS_BANCARIOS[p.metodo]}</td>
+              <td>
+                {p.banco||"No registrado"}
+                {bancoDistinto(p)&&<small><strong>Banco distinto</strong></small>}
+              </td>
+              <td>{p.cuenta||"Sin asignar"}</td>
+              <td>
+                {p.referencia||"—"}
+                {p.lote&&<small>Lote: {p.lote}</small>}
+                {tipo&&<small>
+                  {tipo==="COMPLETA"?"Referencia completa":
+                    "Coinciden los últimos 6 dígitos"}
+                </small>}
+                {p.alertas?.map(a=><small key={a}>{a}</small>)}
+              </td>
+              <td className="cb-numero">
+                {monto(p.montoUnidades,p.moneda)}
+              </td>
+            </tr>;
+          })}
+          {!lista.length&&<tr>
+            <td colSpan={10}>
+              No se encontraron pagos para los filtros seleccionados.
+            </td>
+          </tr>}
+        </tbody>
+      </table>
+    </div>}
+
+    {pagoOtroBanco&&<fieldset className="cb-seccion">
+      <legend>Confirmar banco receptor</legend>
+      <p>
+        Factura <strong>{pagoOtroBanco.factura}</strong>
+        {" · Banco registrado: "}
+        <strong>{pagoOtroBanco.banco}</strong>
+        {" · Cuenta receptora: "}
+        <strong>{cuenta.nombre}</strong>.
+      </p>
+      <label>
+        <input type="checkbox" checked={confirmarBanco}
+          disabled={!bancoConfirmable}
+          onChange={e=>setConfirmarBanco(e.target.checked)}/>
+        {" "}He comprobado que el dinero ingresó en esta cuenta bancaria.
+      </label>
+      <p>
+        Indique el motivo. El banco registrado originalmente se conservará
+        en el historial.
+      </p>
+      {!bancoConfirmable&&<p>
+        Se requiere un único pago por el importe exacto, sin comisión,
+        con referencia, método y fecha compatibles.
+      </p>}
+    </fieldset>}
 
     <div className="cb-totales">
       <div>
@@ -323,21 +408,29 @@ function Conciliar({cuenta,movimiento,desde,hasta,ejecutar,notificar,terminar}){
           onChange={e=>{
             setComision(e.target.value);
             setAutomatico(false);
-          }} placeholder="0,00"/>
+            setConfirmarBanco(false);
+          }}
+          placeholder="0,00"/>
       </Fila>
       <Fila nombre="Observación">
-        <textarea rows={2} maxLength={1000} value={motivo}
+        <textarea rows={2}
+          maxLength={pagoOtroBanco?600:900}
+          value={motivo}
           onChange={e=>setMotivo(e.target.value)}
-          placeholder="Justifique diferencias, comisiones o referencias distintas"/>
+          placeholder={pagoOtroBanco?
+            "Explique por qué el banco registrado es distinto":
+            "Justifique diferencias, comisiones o referencias distintas"}/>
       </Fila>
     </div>
 
     <div className="cb-acciones cb-centro">
       <button type="button" className="cb-principal"
         disabled={!seleccion.length||comisionUnidades===null||
+          bloquearConfirmacion||
           ((diferencia!==0||comisionUnidades>0)&&!motivo.trim())}
         onClick={confirmar}>
-        {automatico?"CONFIRMAR COINCIDENCIA EXACTA":"CONFIRMAR CONCILIACIÓN"}
+        {automatico?"CONFIRMAR COINCIDENCIA EXACTA":
+          "CONFIRMAR CONCILIACIÓN"}
       </button>
     </div>
   </>;
