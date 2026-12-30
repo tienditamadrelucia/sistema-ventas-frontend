@@ -1,4 +1,4 @@
-import React,{useEffect,useState} from "react";
+import React,{useEffect,useRef,useState} from "react";
 import * as XLSX from "xlsx";
 import {
   solicitarConciliacion,METODOS_BANCARIOS,CLASIFICACIONES_BANCARIAS,
@@ -89,6 +89,9 @@ function tipoReferenciaPago(a,b){
   const nx=digitos(x),ny=digitos(y);
   return nx.length>=6&&ny.length>=6&&nx.slice(-6)===ny.slice(-6)?"ULTIMOS_6":"";
 }
+// MISMA TOLERANCIA DEL BACKEND EN UNIDADES ENTERAS (CÉNTIMOS)
+const diferenciaCompatibleConciliacion=(moneda,diferencia)=>Number.isSafeInteger(diferencia)&&
+  (diferencia===0||moneda==="BS"&&Math.abs(diferencia)<=99);
 function Conciliar({cuenta,movimiento,desde,hasta,ejecutar,notificar,terminar}){
   const [f,setF]=useState({desde,hasta,buscar:""});
   const [lista,setLista]=useState([]);
@@ -104,6 +107,12 @@ function Conciliar({cuenta,movimiento,desde,hasta,ejecutar,notificar,terminar}){
   const [candidatos,setCandidatos]=useState([]);
   const [adicionales,setAdicionales]=useState([]);
   const [confirmarGrupo,setConfirmarGrupo]=useState(false);
+  const [confirmarCentimos,setConfirmarCentimos]=useState(false);
+  const [confirmarMetodo,setConfirmarMetodo]=useState(false);
+  const [confirmarReferencias,setConfirmarReferencias]=useState(false);
+  function reiniciarConfirmaciones(){
+    setConfirmarBanco(false);setConfirmarGrupo(false);setConfirmarCentimos(false);setConfirmarMetodo(false);setConfirmarReferencias(false);
+  }
   const movimientos=[movimiento,...adicionales];
   const agrupado=adicionales.length>0;
   const totalBanco=movimientos.reduce((s,m)=>s+m.montoUnidades,0);
@@ -113,34 +122,48 @@ function Conciliar({cuenta,movimiento,desde,hasta,ejecutar,notificar,terminar}){
   const diferencia=comisionUnidades===null?null:totalBanco-total+comisionUnidades;
   const bancoDistinto=p=>Boolean(p.banco&&normalizarBancoPago(p.banco)!==normalizarBancoPago(cuenta.banco));
   const otraCuenta=p=>Boolean(p.cuentaId&&String(p.cuentaId)!==String(cuenta._id));
+  const dia=v=>String(v??"").slice(0,10);
   const tipoReferencia=p=>{
-    const tipos=movimientos.map(m=>tipoReferenciaPago(p.referencia,m.referencia));
+    const tipos=movimientos.filter(m=>!m.metodo||p.metodo===m.metodo)
+      .map(m=>tipoReferenciaPago(p.referencia,m.referencia));
     return tipos.includes("COMPLETA")?"COMPLETA":tipos.includes("ULTIMOS_6")?"ULTIMOS_6":"";
   };
-  const evidenciaIndividual=p=>Boolean(p&&tipoReferencia(p)&&p.metodo!=="PUNTO"&&
-    movimientos.every(m=>m.metodo?p.metodo===m.metodo:cuenta.metodos.length===1&&cuenta.metodos[0]===p.metodo)&&
-    p.montoUnidades===totalBanco&&
-    movimientos.every(m=>String(p.fecha).slice(0,10)<=String(m.fecha).slice(0,10)));
-  const pagoOtroBanco=seleccion.find(bancoDistinto);
-  const bancoConfirmable=Boolean(pagoOtroBanco&&seleccion.length===1&&
-    evidenciaIndividual(pagoOtroBanco)&&comisionUnidades===0);
-  const grupoConfirmable=agrupado&&seleccion.length===1&&
-    evidenciaIndividual(seleccion[0])&&comisionUnidades===0;
-  const bloquearConfirmacion=Boolean(pagoOtroBanco&&(!bancoConfirmable||!confirmarBanco||!motivo.trim())||
-    agrupado&&(!grupoConfirmable||!confirmarGrupo||!motivo.trim()));
+  const metodos=new Set(seleccion.map(p=>p.metodo));
+  const metodo=metodos.size===1?seleccion[0].metodo:"";
+  const metodoCompatible=Boolean(metodo&&metodo!=="PUNTO"&&cuenta.metodos.includes(metodo)&&
+    movimientos.every(m=>!m.metodo||m.metodo===metodo));
+  const dias=movimientos.map(m=>dia(m.fecha)).sort();
+  const excesoAdmisible=cuenta.moneda==="BS"?Math.max(0,totalBanco-total):0;
+  const fechasCompatibles=seleccion.length>0&&seleccion.every(p=>dia(p.fecha)<=dias[dias.length-1])&&
+    movimientos.every(m=>seleccion.some(p=>dia(p.fecha)<=dia(m.fecha)))&&
+    dias.every(f=>movimientos.filter(m=>dia(m.fecha)<=f).reduce((s,m)=>s+m.montoUnidades,0)
+      <=seleccion.filter(p=>dia(p.fecha)<=f).reduce((s,p)=>s+p.montoUnidades,0)+excesoAdmisible);
+  const conjuntoCompatible=metodoCompatible&&fechasCompatibles&&comisionUnidades===0&&
+    diferenciaCompatibleConciliacion(cuenta.moneda,totalBanco-total);
+  const bancosDistintos=seleccion.filter(bancoDistinto);
+  const referenciasSinCoincidir=seleccion.filter(p=>p.metodo!=="PUNTO"&&!tipoReferencia(p));
+  const multipago=seleccion.length>1&&!seleccion.every(p=>p.metodo==="PUNTO");
+  const requiereGrupo=agrupado||multipago;
+  const requiereReferencia=referenciasSinCoincidir.length>0;
+  const requiereExcepcion=requiereGrupo||bancosDistintos.length>0||requiereReferencia;
+  const ajusteCentimos=!automatico&&conjuntoCompatible&&diferencia!==0;
+  const requiereConfirmarMetodo=!automatico&&conjuntoCompatible&&cuenta.metodos.length>1&&
+    movimientos.some(m=>!m.metodo)&&
+    (requiereExcepcion||seleccion.some(p=>p.metodo!=="PUNTO"&&tipoReferencia(p)==="ULTIMOS_6")||ajusteCentimos);
+  const bloquearConfirmacion=Boolean(requiereExcepcion&&(!conjuntoCompatible||!motivo.trim()||
+    requiereGrupo&&!confirmarGrupo||bancosDistintos.length>0&&!confirmarBanco||
+    requiereReferencia&&!confirmarReferencias)||
+    ajusteCentimos&&(!confirmarCentimos||!motivo.trim())||
+    requiereConfirmarMetodo&&!confirmarMetodo);
   function impedimento(p){
     if(seleccion.some(x=>x.clave===p.clave))return "";
-    if(agrupado){
-      if(!evidenciaIndividual(p))return "No coincide con el total o las referencias del grupo.";
-      if(seleccion.length)return "Seleccione un único pago para el grupo.";
+    if(seleccion.length>=500)return "Seleccione hasta 500 pagos.";
+    if(!cuenta.metodos.includes(p.metodo)||movimientos.some(m=>m.metodo&&m.metodo!==p.metodo)){
+      return "Método incompatible con los ingresos seleccionados.";
     }
-    if(bancoDistinto(p)){
-      if(!evidenciaIndividual(p))return "Banco distinto: no coinciden referencia, importe, método o fecha.";
-      if(seleccion.length)return "Quite los otros pagos para confirmar este banco.";
-    }else{
-      if(otraCuenta(p))return "El pago corresponde a otra cuenta.";
-      if(pagoOtroBanco)return "Confirme el banco distinto por separado.";
-    }
+    if(agrupado&&p.metodo==="PUNTO")return "Concilie las liquidaciones de punto por separado.";
+    if(seleccion.some(x=>x.metodo!==p.metodo))return "Seleccione pagos del mismo método.";
+    if(!bancoDistinto(p)&&otraCuenta(p))return "El pago corresponde a otra cuenta.";
     return "";
   }
   // CARGAR OTROS INGRESOS PENDIENTES DE LA MISMA CUENTA
@@ -163,11 +186,18 @@ function Conciliar({cuenta,movimiento,desde,hasta,ejecutar,notificar,terminar}){
     });
   }
   function reiniciarSeleccionGrupo(){
-    setSeleccion([]);setAutomatico(false);setConfirmarBanco(false);setConfirmarGrupo(false);setComision("");
+    setAutomatico(false);reiniciarConfirmaciones();setComision("");
+  }
+  function limpiarSeleccion(){
+    setSeleccion([]);setAutomatico(false);reiniciarConfirmaciones();setComision("");
   }
   function elegirIngreso(m){
     const existe=adicionales.some(x=>String(x._id)===String(m._id));
     if(!existe&&adicionales.length>=19){notificar("Seleccione hasta 20 movimientos.",true);return;}
+    if(!existe&&(m.metodo==="PUNTO"||movimientos.some(x=>x.metodo==="PUNTO"||x.metodo&&m.metodo&&x.metodo!==m.metodo)||
+      seleccion.some(p=>p.metodo==="PUNTO"||m.metodo&&p.metodo!==m.metodo))){
+      notificar("Agrupe ingresos del mismo método, distintos de punto.",true);return;
+    }
     setAdicionales(a=>existe?a.filter(x=>String(x._id)!==String(m._id)):[...a,m]);
     reiniciarSeleccionGrupo();
   }
@@ -178,15 +208,17 @@ function Conciliar({cuenta,movimiento,desde,hasta,ejecutar,notificar,terminar}){
   function buscar(consulta=f.buscar,soloReferencias=false){
     ejecutar(async()=>{
       if(!f.desde||!f.hasta||f.desde>f.hasta)throw new Error("Seleccione un período válido.");
-      setLista([]);setSeleccion([]);setAutomatico(false);setConfirmarBanco(false);
-      setConfirmarGrupo(false);setBuscado(false);
+      setAutomatico(false);reiniciarConfirmaciones();
       const r=await solicitarConciliacion("/pagos",{
         ...f,buscar:consulta,sede:cuenta.sedesOperacion.length>1?"TODAS":cuenta.sedesOperacion[0],
         moneda:cuenta.moneda,metodo:movimiento.metodo||"TODOS",estado:"TODOS"
       });
-      setLista((r.pagos||[]).filter(p=>!p.conciliacionId&&p.ventaId&&
+      const encontrados=(r.pagos||[]).filter(p=>!p.conciliacionId&&p.ventaId&&
         Number.isSafeInteger(p.montoUnidades)&&p.montoUnidades>0&&cuenta.metodos.includes(p.metodo)&&
-        (!soloReferencias||tipoReferencia(p))));
+        (!soloReferencias||tipoReferencia(p)));
+      // CONSERVAR LAS FACTURAS MARCADAS AL BUSCAR OTRAS; EL SERVIDOR REVALIDA LOS PAGOS
+      const marcados=new Set(seleccion.map(p=>p.clave));
+      setLista([...seleccion,...encontrados.filter(p=>!marcados.has(p.clave))]);
       setBuscado(true);
     });
   }
@@ -202,9 +234,9 @@ function Conciliar({cuenta,movimiento,desde,hasta,ejecutar,notificar,terminar}){
     buscar(referencia);
   }
   function sugerir(){
-    if(agrupado)return;
+    if(agrupado||seleccion.length)return;
     ejecutar(async()=>{
-      setConfirmarBanco(false);setConfirmarGrupo(false);
+      reiniciarConfirmaciones();
       const r=await solicitarConciliacion("/movimientos/"+movimiento._id+"/sugerencia");
       if(r.version!==movimiento.__v)throw new Error("El movimiento cambió. Cierre la ventana y actualice el reporte.");
       if(!r.pago){notificar(r.mensaje||"No se encontró coincidencia exacta.",true);return;}
@@ -215,7 +247,7 @@ function Conciliar({cuenta,movimiento,desde,hasta,ejecutar,notificar,terminar}){
   }
   function elegir(p){
     if(impedimento(p))return;
-    setAutomatico(false);setConfirmarBanco(false);setConfirmarGrupo(false);
+    setAutomatico(false);reiniciarConfirmaciones();
     setSeleccion(a=>a.some(x=>x.clave===p.clave)?a.filter(x=>x.clave!==p.clave):[...a,p]);
   }
   function confirmar(){
@@ -224,13 +256,16 @@ function Conciliar({cuenta,movimiento,desde,hasta,ejecutar,notificar,terminar}){
       if(comisionUnidades===null||comisionUnidades>total||!Number.isSafeInteger(total)||!Number.isSafeInteger(diferencia)){
         throw new Error("Revise el total y la comisión.");
       }
-      if(bloquearConfirmacion)throw new Error("Confirme los ingresos o el banco receptor e indique el motivo.");
+      if(bloquearConfirmacion)throw new Error("Complete las confirmaciones requeridas e indique el motivo.");
       const r=await solicitarConciliacion("/movimientos/"+movimiento._id+"/conciliar",{},{
         version:movimiento.__v,tipo:"PAGOS",modo:automatico?"AUTOMATICA":"MANUAL",
         pagos:seleccion,comisionUnidades,motivo,
         movimientosAdicionales:adicionales.map(m=>({id:String(m._id),version:m.__v})),
-        confirmarGrupo:agrupado&&confirmarGrupo,
-        confirmarBancoReceptor:Boolean(pagoOtroBanco&&confirmarBanco)
+        confirmarGrupo:requiereGrupo&&confirmarGrupo,
+        confirmarBancoReceptor:Boolean(bancosDistintos.length&&confirmarBanco),
+        confirmarReferencias:Boolean(requiereReferencia&&confirmarReferencias),
+        confirmarCentimos:Boolean(ajusteCentimos&&confirmarCentimos),
+        confirmarMetodo:Boolean(requiereConfirmarMetodo&&confirmarMetodo)
       });
       await terminar(r);
     });
@@ -267,15 +302,20 @@ function Conciliar({cuenta,movimiento,desde,hasta,ejecutar,notificar,terminar}){
     <div className="cb-filtros">
       <Fila nombre="Pagos desde"><input type="date" value={f.desde} onChange={e=>setF(a=>({...a,desde:e.target.value}))}/></Fila>
       <Fila nombre="Pagos hasta"><input type="date" value={f.hasta} onChange={e=>setF(a=>({...a,hasta:e.target.value}))}/></Fila>
-      <Fila nombre="Buscar pago"><input maxLength={150} placeholder="Factura, referencia o últimos 6 dígitos" value={f.buscar} onChange={e=>setF(a=>({...a,buscar:e.target.value}))}/></Fila>
+      <Fila nombre="Buscar pago"><input data-foco-inicial="true" maxLength={150} placeholder="Factura, referencia o últimos 6 dígitos" value={f.buscar}
+        onChange={e=>setF(a=>({...a,buscar:e.target.value}))}
+        onKeyDown={e=>{if(e.key==="Enter"&&!e.nativeEvent.isComposing){e.preventDefault();if(!e.repeat)buscar();}}}/></Fila>
     </div>
     <div className="cb-acciones cb-centro">
       <button type="button" onClick={()=>buscar()}>BUSCAR PAGOS</button>
       <button type="button" disabled={!movimientos.some(m=>m.referencia)} onClick={buscarReferencia}>
         {agrupado?"BUSCAR REFERENCIAS DEL GRUPO":"BUSCAR POR REFERENCIA"}
       </button>
-      <button type="button" disabled={agrupado} onClick={sugerir}>BUSCAR COINCIDENCIA EXACTA</button>
+      <button type="button" disabled={agrupado||seleccion.length>0} onClick={sugerir}>BUSCAR COINCIDENCIA EXACTA</button>
+      {seleccion.length>0&&<button type="button" className="cb-volver" onClick={limpiarSeleccion}>LIMPIAR SELECCIÓN</button>}
     </div>
+    {buscado&&<p>Marque los pagos correspondientes. Puede buscar otra factura sin perder las seleccionadas.
+      {seleccion.length>0&&<> <strong>{seleccion.length} seleccionado(s) · {monto(total,cuenta.moneda)}</strong></>}</p>}
     {buscado&&<div className="cb-tabla"><table><thead><tr><th>Seleccionar</th><th>Fecha</th><th>Sede</th><th>Factura</th><th>Cliente</th><th>Método</th><th>Banco registrado</th><th>Cuenta sugerida</th><th>Referencia / lote</th><th>Monto</th></tr></thead>
       <tbody>{lista.map(p=>{
         const impedido=impedimento(p),tipo=tipoReferencia(p);
@@ -288,26 +328,50 @@ function Conciliar({cuenta,movimiento,desde,hasta,ejecutar,notificar,terminar}){
           <td>{p.cuenta||"Sin asignar"}</td>
           <td>{p.referencia||"—"}{p.lote&&<small>Lote: {p.lote}</small>}
             {tipo&&<small>{tipo==="COMPLETA"?"Referencia completa":"Coinciden los últimos 6 dígitos"}</small>}
+            {!tipo&&p.metodo!=="PUNTO"&&<small>Referencia por verificar</small>}
             {p.alertas?.map(a=><small key={a}>{a}</small>)}</td>
           <td className="cb-numero">{monto(p.montoUnidades,p.moneda)}</td>
         </tr>;
       })}
       {!lista.length&&<tr><td colSpan={10}>No se encontraron pagos para los filtros seleccionados.</td></tr>}</tbody>
     </table></div>}
-    {agrupado&&<fieldset className="cb-seccion">
+    {requiereGrupo&&<fieldset className="cb-seccion">
       <legend>Confirmar agrupación</legend>
-      <label><input type="checkbox" checked={confirmarGrupo} disabled={!grupoConfirmable}
+      <label><input type="checkbox" checked={confirmarGrupo} disabled={!conjuntoCompatible}
         onChange={e=>setConfirmarGrupo(e.target.checked)}/>{" "}
-        Confirmo que los {movimientos.length} ingresos seleccionados corresponden al mismo pago de la factura.</label>
-      <p>Se requiere un único pago por el total exacto del grupo, al menos una referencia coincidente y una observación.</p>
+        Confirmo que los {movimientos.length} ingreso(s) corresponden a los {seleccion.length} pago(s) seleccionados.</label>
+      <p>Seleccione todos los pagos e ingresos del mismo método hasta completar el total.</p>
     </fieldset>}
-    {pagoOtroBanco&&<fieldset className="cb-seccion">
+    {bancosDistintos.length>0&&<fieldset className="cb-seccion">
       <legend>Confirmar banco receptor</legend>
-      <p>Factura <strong>{pagoOtroBanco.factura}</strong> · Banco registrado: <strong>{pagoOtroBanco.banco}</strong> · Cuenta receptora: <strong>{cuenta.nombre}</strong>.</p>
-      <label><input type="checkbox" checked={confirmarBanco} disabled={!bancoConfirmable} onChange={e=>setConfirmarBanco(e.target.checked)}/>
+      <p>Cuenta receptora: <strong>{cuenta.nombre}</strong>.</p>
+      {bancosDistintos.map(p=><small key={p.clave}>Factura {p.factura} · Banco registrado: {p.banco}</small>)}
+      <label><input type="checkbox" checked={confirmarBanco} disabled={!conjuntoCompatible} onChange={e=>setConfirmarBanco(e.target.checked)}/>
         {" "}He comprobado que el dinero ingresó en esta cuenta bancaria.</label>
-      <p>Indique el motivo. El banco registrado originalmente se conservará en el historial.</p>
-      {!bancoConfirmable&&<p>Se requiere un único pago por el importe exacto, sin comisión, con referencia, método y fecha compatibles.</p>}
+    </fieldset>}
+    {requiereReferencia&&<fieldset className="cb-seccion">
+      <legend>Confirmar referencias incorrectas o ausentes</legend>
+      <p>Referencias del banco: <strong>{movimientos.map(m=>m.referencia||"Sin referencia").join(" · ")}</strong></p>
+      {referenciasSinCoincidir.map(p=><small key={p.clave}>Factura {p.factura} · Ref. registrada: {p.referencia||"Sin referencia"} · {monto(p.montoUnidades,cuenta.moneda)}</small>)}
+      <label><input type="checkbox" checked={confirmarReferencias} disabled={!conjuntoCompatible}
+        onChange={e=>setConfirmarReferencias(e.target.checked)}/>{" "}
+        He verificado los comprobantes y confirmo que estos pagos corresponden a los ingresos seleccionados.</label>
+      <p>Describa la verificación en la observación. Las referencias originales no se modificarán.</p>
+    </fieldset>}
+    {requiereConfirmarMetodo&&<fieldset className="cb-seccion">
+      <legend>Confirmar método de pago</legend>
+      <label><input type="checkbox" checked={confirmarMetodo} onChange={e=>setConfirmarMetodo(e.target.checked)}/>{" "}
+        He comprobado que los ingresos sin método registrado corresponden a {METODOS_BANCARIOS[metodo]}.</label>
+    </fieldset>}
+    {requiereExcepcion&&seleccion.length>0&&!conjuntoCompatible&&<p><strong>Para confirmar:</strong>{" "}
+      {!metodoCompatible?"Seleccione pagos e ingresos del mismo método, distinto de punto. ":
+        comisionUnidades!==0?"Quite la comisión para esta conciliación. ":
+        !diferenciaCompatibleConciliacion(cuenta.moneda,totalBanco-total)?"Complete la selección hasta que coincidan los totales (se admiten hasta 0,99 Bs. de diferencia). ":
+        !fechasCompatibles?"Revise las fechas: los pagos no pueden corresponder a ingresos anteriores a su registro. ":""}</p>}
+    {ajusteCentimos&&<fieldset className="cb-seccion">
+      <legend>Confirmar diferencia de céntimos</legend>
+      <label><input type="checkbox" checked={confirmarCentimos} onChange={e=>setConfirmarCentimos(e.target.checked)}/>{" "}
+        Acepto la diferencia de {monto(Math.abs(diferencia),cuenta.moneda)} ({diferencia>0?"recibido de más":"recibido de menos"}). La factura no se modificará.</label>
     </fieldset>}
     <div className="cb-totales">
       <div><strong>{agrupado?"Total ingresos del banco":"Banco"}</strong><span>{monto(totalBanco,cuenta.moneda)}</span></div>
@@ -315,8 +379,8 @@ function Conciliar({cuenta,movimiento,desde,hasta,ejecutar,notificar,terminar}){
       <div><strong>Diferencia</strong><span>{monto(diferencia,cuenta.moneda)}</span></div>
     </div>
     <div className="cb-filtros">
-      <Fila nombre="Comisión bancaria (opcional)"><input inputMode="decimal" value={comision} disabled={agrupado} onChange={e=>{setComision(e.target.value);setAutomatico(false);setConfirmarBanco(false);setConfirmarGrupo(false);}} placeholder="0,00"/></Fila>
-      <Fila nombre="Observación"><textarea rows={2} maxLength={pagoOtroBanco||agrupado?500:900} value={motivo} onChange={e=>setMotivo(e.target.value)} placeholder={agrupado?"Explique la agrupación y, si corresponde, el banco receptor":pagoOtroBanco?"Explique por qué el banco registrado es distinto":"Justifique diferencias, comisiones o referencias distintas"}/></Fila>
+      <Fila nombre="Comisión bancaria (opcional)"><input inputMode="decimal" value={comision} disabled={agrupado} onChange={e=>{setComision(e.target.value);setAutomatico(false);reiniciarConfirmaciones();}} placeholder="0,00"/></Fila>
+      <Fila nombre="Observación"><textarea rows={2} maxLength={requiereExcepcion||ajusteCentimos||requiereConfirmarMetodo?350:900} value={motivo} onChange={e=>setMotivo(e.target.value)} placeholder={requiereExcepcion?"Explique cómo verificó los ingresos y los comprobantes":"Justifique diferencias, comisiones o referencias distintas"}/></Fila>
     </div>
     <div className="cb-acciones cb-centro"><button type="button" className="cb-principal"
       disabled={!seleccion.length||comisionUnidades===null||bloquearConfirmacion||((diferencia!==0||comisionUnidades>0)&&!motivo.trim())}
@@ -467,8 +531,9 @@ function Historial({movimiento,admin,ejecutar,terminar}){
     <div className="cb-tabla"><table><thead><tr><th>Fecha</th><th>Tipo</th><th>Estado</th><th>Detalle</th><th>Observación</th></tr></thead>
       <tbody>{datos.historial.map(c=><tr key={c._id}>
         <td>{fechaVisible(c.fechaConciliacion)}</td><td>{c.tipo==="PAGOS"?"Conciliación":"Sin factura"}</td><td>{c.estado}</td>
-        <td>{c.tipo==="PAGOS"?c.pagos.map(p=><small key={p.clave}>Factura {p.factura} · {monto(p.montoUnidades,c.moneda)}</small>):CLASIFICACIONES_BANCARIAS[c.clasificacion]}
-          {c.movimientosBanco?.length>1&&<><small><strong>Agrupación de {c.movimientosBanco.length} ingresos</strong></small>
+        <td>{c.tipo==="PAGOS"?c.pagos.map(p=><small key={p.clave}>Factura {p.factura} · {monto(p.montoUnidades,c.moneda)} · Ref. registrada: {p.referencia||"—"} · Banco: {p.banco||"—"}{c.referenciasVerificadas?.includes(p.clave)?" · Referencia verificada manualmente":""}</small>):CLASIFICACIONES_BANCARIAS[c.clasificacion]}
+          {c.tipo==="PAGOS"&&Number.isSafeInteger(c.diferenciaUnidades)&&c.diferenciaUnidades!==0&&<small>Banco: {monto(c.montoBancoUnidades,c.moneda)} · Sistema: {monto(c.montoSistemaUnidades,c.moneda)} · Diferencia: {monto(c.diferenciaUnidades,c.moneda)}</small>}
+          {c.movimientosBanco?.length>0&&<><small><strong>{c.movimientosBanco.length>1?"Agrupación de "+c.movimientosBanco.length+" ingresos":"Ingreso bancario"}</strong></small>
             {c.movimientosBanco.map(m=><small key={m.movimientoId}>{fechaVisible(m.fecha)} · Ref. {m.referencia||"—"} · {monto(m.montoUnidades,c.moneda)}</small>)}</>}
         </td>
         <td>{c.motivo||"—"}{c.motivoReversion&&<small>Reversión: {c.motivoReversion}</small>}</td>
@@ -500,13 +565,33 @@ function Anular({movimiento,ejecutar,terminar}){
 // =========================================================
 // PANEL PRINCIPAL
 // =========================================================
+// CAMPOS VISIBLES Y HABILITADOS PARA NAVEGACIÓN CON ENTER
+const campos=panel=>[...panel.querySelectorAll("input:not([type=hidden]),select,textarea")]
+  .filter(c=>!c.matches(":disabled")&&c.tabIndex>=0&&c.getClientRects().length);
 export default function PanelConciliacionBancaria(props){
   const {modo,movimiento,cuenta,admin,procesando,cerrar}=props;
+  const panelRef=useRef(null);
+  useEffect(()=>{
+    const panel=panelRef.current;
+    if(!panel)return;
+    const disponibles=campos(panel);
+    (disponibles.find(c=>c.dataset.focoInicial==="true")||disponibles[0])?.focus();
+  },[modo,movimiento?._id,cuenta?._id]);
+  function avanzar(e){
+    if(e.key!=="Enter"||e.defaultPrevented||e.nativeEvent.isComposing||e.altKey||e.ctrlKey||e.metaKey)return;
+    const campo=e.target;
+    if(!campo.matches('input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=button]):not([type=submit]):not([type=range])'))return;
+    e.preventDefault();
+    if(e.repeat)return;
+    const disponibles=campos(e.currentTarget);
+    const i=disponibles.indexOf(campo);
+    if(i>=0)disponibles[i+1]?.focus();
+  }
   const Componentes={REGISTRAR:Registro,CLASIFICAR:Clasificar,CONCILIAR:Conciliar,IMPORTAR:Importar,HISTORIAL:Historial,ANULAR:Anular};
   const Titulos={REGISTRAR:"Registrar movimiento",CLASIFICAR:"Clasificar movimiento sin factura",CONCILIAR:"Conciliar pagos",IMPORTAR:"Importar movimientos",HISTORIAL:"Historial del movimiento",ANULAR:"Anular movimiento"};
   const Componente=Componentes[modo];
   if(!Componente||(!admin&&modo!=="HISTORIAL"))return null;
-  return <div className="cb-panel-fondo"><section className="cb-panel" role="dialog" aria-modal="true" aria-label={Titulos[modo]}>
+  return <div className="cb-panel-fondo"><section ref={panelRef} onKeyDown={avanzar} className="cb-panel" role="dialog" aria-modal="true" aria-label={Titulos[modo]}>
     <h3>{Titulos[modo]}</h3>
     <p><strong>{cuenta.nombre}</strong>{movimiento&&
       <> · {fechaVisible(movimiento.fecha)} · {movimiento.tipo} · {monto(movimiento.montoUnidades,movimiento.moneda)} · Ref. {movimiento.referencia||"—"}</>}</p>
