@@ -90,8 +90,8 @@ function tipoReferenciaPago(a,b){
   return nx.length>=6&&ny.length>=6&&nx.slice(-6)===ny.slice(-6)?"ULTIMOS_6":"";
 }
 // MISMA TOLERANCIA DEL BACKEND EN UNIDADES ENTERAS (CÉNTIMOS)
-const diferenciaCompatibleConciliacion=(moneda,diferencia)=>Number.isSafeInteger(diferencia)&&
-  (diferencia===0||moneda==="BS"&&Math.abs(diferencia)<=99);
+const diferenciaCompatibleConciliacion=(moneda,diferencia,tolerancia)=>Number.isSafeInteger(diferencia)&&
+  (diferencia===0||moneda==="BS"&&Number.isSafeInteger(tolerancia)&&Math.abs(diferencia)<=tolerancia);
 function Conciliar({cuenta,movimiento,desde,hasta,ejecutar,notificar,terminar}){
   const [f,setF]=useState({desde,hasta,buscar:""});
   const [lista,setLista]=useState([]);
@@ -110,6 +110,43 @@ function Conciliar({cuenta,movimiento,desde,hasta,ejecutar,notificar,terminar}){
   const [confirmarCentimos,setConfirmarCentimos]=useState(false);
   const [confirmarMetodo,setConfirmarMetodo]=useState(false);
   const [confirmarReferencias,setConfirmarReferencias]=useState(false);
+  const [configTolerancia,setConfigTolerancia]=useState(cuenta.moneda==="BS"?null:{toleranciaUnidades:0,maximoUnidades:0});
+  const [toleranciaTexto,setToleranciaTexto]=useState("");
+  const [errorTolerancia,setErrorTolerancia]=useState("");
+  const toleranciaVigente=configTolerancia?.toleranciaUnidades??null;
+  const rutaTolerancia="/cuentas/"+cuenta._id+"/tolerancia";
+  // CONSULTAR LA TOLERANCIA REAL (NO DEPENDER DEL ESTADO EN CACHÉ DE LA PANTALLA)
+  useEffect(()=>{
+    let activo=true;
+    if(cuenta.moneda!=="BS"){setConfigTolerancia({toleranciaUnidades:0,maximoUnidades:0});return;}
+    setConfigTolerancia(null);setErrorTolerancia("");
+    solicitarConciliacion(rutaTolerancia).then(r=>{
+      if(!activo)return;
+      setConfigTolerancia(r);setToleranciaTexto(String(r.toleranciaUnidades/100).replace(".",","));
+    }).catch(e=>{if(activo)setErrorTolerancia(e.message);});
+    return ()=>{activo=false;};
+  },[rutaTolerancia,cuenta.moneda]);
+  let toleranciaEditada=null;
+  try{if(toleranciaTexto.trim())toleranciaEditada=importeUnidades(toleranciaTexto,"BS",true);}catch{}
+  const toleranciaValida=Number.isSafeInteger(toleranciaEditada)&&toleranciaEditada>=0&&toleranciaEditada<=configTolerancia?.maximoUnidades;
+  const toleranciaPendiente=cuenta.moneda==="BS"&&(toleranciaVigente===null||!toleranciaValida||toleranciaEditada!==toleranciaVigente);
+  function recargarTolerancia(){
+    ejecutar(async()=>{
+      const r=await solicitarConciliacion(rutaTolerancia);
+      setConfigTolerancia(r);setToleranciaTexto(String(r.toleranciaUnidades/100).replace(".",","));
+      setErrorTolerancia("");reiniciarConfirmaciones();
+    });
+  }
+  function guardarTolerancia(){
+    if(!toleranciaValida||toleranciaVigente===null)return;
+    ejecutar(async()=>{
+      const r=await solicitarConciliacion(rutaTolerancia,{},{
+        toleranciaUnidades:toleranciaEditada,toleranciaAnteriorUnidades:toleranciaVigente
+      });
+      setConfigTolerancia(r);setToleranciaTexto(String(r.toleranciaUnidades/100).replace(".",","));
+      setErrorTolerancia("");reiniciarConfirmaciones();notificar(r.mensaje||"Tolerancia guardada correctamente.");
+    });
+  }
   function reiniciarConfirmaciones(){
     setConfirmarBanco(false);setConfirmarGrupo(false);setConfirmarCentimos(false);setConfirmarMetodo(false);setConfirmarReferencias(false);
   }
@@ -139,7 +176,7 @@ function Conciliar({cuenta,movimiento,desde,hasta,ejecutar,notificar,terminar}){
     dias.every(f=>movimientos.filter(m=>dia(m.fecha)<=f).reduce((s,m)=>s+m.montoUnidades,0)
       <=seleccion.filter(p=>dia(p.fecha)<=f).reduce((s,p)=>s+p.montoUnidades,0)+excesoAdmisible);
   const conjuntoCompatible=metodoCompatible&&fechasCompatibles&&comisionUnidades===0&&
-    diferenciaCompatibleConciliacion(cuenta.moneda,totalBanco-total);
+    diferenciaCompatibleConciliacion(cuenta.moneda,totalBanco-total,toleranciaVigente);
   const bancosDistintos=seleccion.filter(bancoDistinto);
   const referenciasSinCoincidir=seleccion.filter(p=>p.metodo!=="PUNTO"&&!tipoReferencia(p));
   const multipago=seleccion.length>1&&!seleccion.every(p=>p.metodo==="PUNTO");
@@ -150,7 +187,7 @@ function Conciliar({cuenta,movimiento,desde,hasta,ejecutar,notificar,terminar}){
   const requiereConfirmarMetodo=!automatico&&conjuntoCompatible&&cuenta.metodos.length>1&&
     movimientos.some(m=>!m.metodo)&&
     (requiereExcepcion||seleccion.some(p=>p.metodo!=="PUNTO"&&tipoReferencia(p)==="ULTIMOS_6")||ajusteCentimos);
-  const bloquearConfirmacion=Boolean(requiereExcepcion&&(!conjuntoCompatible||!motivo.trim()||
+  const bloquearConfirmacion=Boolean(toleranciaPendiente||requiereExcepcion&&(!conjuntoCompatible||!motivo.trim()||
     requiereGrupo&&!confirmarGrupo||bancosDistintos.length>0&&!confirmarBanco||
     requiereReferencia&&!confirmarReferencias)||
     ajusteCentimos&&(!confirmarCentimos||!motivo.trim())||
@@ -265,12 +302,26 @@ function Conciliar({cuenta,movimiento,desde,hasta,ejecutar,notificar,terminar}){
         confirmarBancoReceptor:Boolean(bancosDistintos.length&&confirmarBanco),
         confirmarReferencias:Boolean(requiereReferencia&&confirmarReferencias),
         confirmarCentimos:Boolean(ajusteCentimos&&confirmarCentimos),
+        toleranciaEsperadaUnidades:toleranciaVigente,
         confirmarMetodo:Boolean(requiereConfirmarMetodo&&confirmarMetodo)
       });
       await terminar(r);
     });
   }
   return <>
+    {cuenta.moneda==="BS"&&<fieldset className="cb-seccion">
+      <legend>Tolerancia de esta cuenta bancaria</legend>
+      {configTolerancia?<div className="cb-filtros">
+        <Fila nombre="Tolerancia máxima (Bs.)"><input inputMode="decimal" value={toleranciaTexto}
+          onChange={e=>{setToleranciaTexto(e.target.value);reiniciarConfirmaciones();}}/></Fila>
+        <button type="button" disabled={!toleranciaValida||toleranciaEditada===toleranciaVigente}
+          onClick={guardarTolerancia}>GUARDAR TOLERANCIA</button>
+        <button type="button" onClick={recargarTolerancia}>CONSULTAR VIGENTE</button>
+      </div>:<p>{errorTolerancia||"Consultando tolerancia..."}</p>}
+      {!configTolerancia&&errorTolerancia&&<button type="button" onClick={recargarTolerancia}>REINTENTAR CONSULTA</button>}
+      {configTolerancia&&<p>Vigente: <strong>{monto(toleranciaVigente,"BS")}</strong>. {toleranciaPendiente?"Guarde el nuevo valor o consulte el vigente antes de conciliar.":"Solo se aplica a conciliaciones manuales verificadas."}</p>}
+      {configTolerancia&&!toleranciaValida&&<small>Ingrese un valor entre 0 y {monto(configTolerancia.maximoUnidades,"BS")}.</small>}
+    </fieldset>}
     <div className="cb-acciones cb-centro">
       {!verGrupo?<button type="button" className="cb-secundario" onClick={cargarIngresos}>AGRUPAR OTROS INGRESOS</button>:
         <button type="button" className="cb-volver" onClick={quitarGrupo}>QUITAR AGRUPACIÓN</button>}
@@ -366,10 +417,10 @@ function Conciliar({cuenta,movimiento,desde,hasta,ejecutar,notificar,terminar}){
     {requiereExcepcion&&seleccion.length>0&&!conjuntoCompatible&&<p><strong>Para confirmar:</strong>{" "}
       {!metodoCompatible?"Seleccione pagos e ingresos del mismo método, distinto de punto. ":
         comisionUnidades!==0?"Quite la comisión para esta conciliación. ":
-        !diferenciaCompatibleConciliacion(cuenta.moneda,totalBanco-total)?"Complete la selección hasta que coincidan los totales (se admiten hasta 0,99 Bs. de diferencia). ":
+        !diferenciaCompatibleConciliacion(cuenta.moneda,totalBanco-total,toleranciaVigente)?"Complete la selección hasta que coincidan los totales dentro de la tolerancia vigente. ":
         !fechasCompatibles?"Revise las fechas: los pagos no pueden corresponder a ingresos anteriores a su registro. ":""}</p>}
     {ajusteCentimos&&<fieldset className="cb-seccion">
-      <legend>Confirmar diferencia de céntimos</legend>
+      <legend>Confirmar diferencia de importe</legend>
       <label><input type="checkbox" checked={confirmarCentimos} onChange={e=>setConfirmarCentimos(e.target.checked)}/>{" "}
         Acepto la diferencia de {monto(Math.abs(diferencia),cuenta.moneda)} ({diferencia>0?"recibido de más":"recibido de menos"}). La factura no se modificará.</label>
     </fieldset>}
@@ -532,7 +583,7 @@ function Historial({movimiento,admin,ejecutar,terminar}){
       <tbody>{datos.historial.map(c=><tr key={c._id}>
         <td>{fechaVisible(c.fechaConciliacion)}</td><td>{c.tipo==="PAGOS"?"Conciliación":"Sin factura"}</td><td>{c.estado}</td>
         <td>{c.tipo==="PAGOS"?c.pagos.map(p=><small key={p.clave}>Factura {p.factura} · {monto(p.montoUnidades,c.moneda)} · Ref. registrada: {p.referencia||"—"} · Banco: {p.banco||"—"}{c.referenciasVerificadas?.includes(p.clave)?" · Referencia verificada manualmente":""}</small>):CLASIFICACIONES_BANCARIAS[c.clasificacion]}
-          {c.tipo==="PAGOS"&&Number.isSafeInteger(c.diferenciaUnidades)&&c.diferenciaUnidades!==0&&<small>Banco: {monto(c.montoBancoUnidades,c.moneda)} · Sistema: {monto(c.montoSistemaUnidades,c.moneda)} · Diferencia: {monto(c.diferenciaUnidades,c.moneda)}</small>}
+          {c.tipo==="PAGOS"&&Number.isSafeInteger(c.diferenciaUnidades)&&c.diferenciaUnidades!==0&&<small>Banco: {monto(c.montoBancoUnidades,c.moneda)} · Sistema: {monto(c.montoSistemaUnidades,c.moneda)} · Diferencia: {monto(c.diferenciaUnidades,c.moneda)}{c.toleranciaAplicadaUnidades!=null&&c.moneda==="BS"?" · Tolerancia vigente al conciliar: "+monto(c.toleranciaAplicadaUnidades,c.moneda):""}</small>}
           {c.movimientosBanco?.length>0&&<><small><strong>{c.movimientosBanco.length>1?"Agrupación de "+c.movimientosBanco.length+" ingresos":"Ingreso bancario"}</strong></small>
             {c.movimientosBanco.map(m=><small key={m.movimientoId}>{fechaVisible(m.fecha)} · Ref. {m.referencia||"—"} · {monto(m.montoUnidades,c.moneda)}</small>)}</>}
         </td>
