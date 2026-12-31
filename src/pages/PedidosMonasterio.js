@@ -34,8 +34,6 @@ const ESTADOS = {
   ENTREGADO: "Entregado al cliente",
   CANCELADO: "Cancelado"
 };
-const [lugarEntrega,setLugarEntrega]=useState("");
-const busquedaRef=useRef(null);
 
 function fechaTexto(fecha) {
   if (!fecha) return "—";
@@ -118,6 +116,8 @@ export default function PedidosMonasterio() {
   const [pedido, setPedido] = useState(null);
   const [envios, setEnvios] = useState([]);
   const [categoria, setCategoria] = useState("");
+  const [lugarEntrega,setLugarEntrega]=useState("");
+  const busquedaRef=useRef(null);
   const [estado, setEstado] = useState("ACTIVOS");
   const [buscar, setBuscar] = useState("");
   const [pagina, setPagina] = useState(1);
