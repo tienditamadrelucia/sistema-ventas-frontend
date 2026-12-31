@@ -1,5 +1,5 @@
 import React,{useState,useEffect,useMemo,useRef} from "react";
-import {useNavigate} from "react-router-dom";
+import {useNavigate,useLocation} from "react-router-dom";
 import {cargarProductos} from "../services/productos";
 import {cargarTasasPorFecha} from "../services/ser_tasas";
 import {obtenerFechaVenezuela} from "../utils/fechaVenezuela";
@@ -18,6 +18,7 @@ const enfocar=ref=>{ref.current?.focus();ref.current?.select();};
 const enter=(e,accion)=>{if(e.key==="Enter"&&!e.nativeEvent?.isComposing){e.preventDefault();if(!e.repeat)accion();}};
 export default function Presupuestos(){
   const navigate=useNavigate();
+  const location=useLocation();
   const sede=localStorage.getItem("sede")==="MONASTERIO"?"MONASTERIO":"TIENDITA";
   const esMonasterio=sede==="MONASTERIO";
   const [fecha,setFecha]=useState(obtenerFechaVenezuela);
@@ -32,11 +33,19 @@ export default function Presupuestos(){
   const [producto,setProducto]=useState(null);
   const [cantidad,setCantidad]=useState("1");
   const [precio,setPrecio]=useState("");
-  const [filas,setFilas]=useState([]);
+  const [filas,setFilas]=useState(()=>{
+    const borrador=location.state?.presupuestoBorrador;
+    return borrador?.sede===sede&&Array.isArray(borrador.articulos)
+      ?borrador.articulos.map((f,i)=>({id:i+1,productoId:f.productoId,codigo:f.codigo,descripcion:f.descripcion,cantidad:String(f.cantidad),precio:String(f.precio)}))
+      :[];
+  });
   const [aviso,setAviso]=useState(null);
   const buscador=useRef(null),campoCantidad=useRef(null),campoPrecio=useRef(null);
-  const lista=useRef(null),secuencia=useRef(0);
+  const lista=useRef(null),secuencia=useRef(filas.length),trasladandoPedido=useRef(false);
   const notificar=(texto,ok=false)=>setAviso({texto,ok});
+  useEffect(()=>{
+    if(location.state?.presupuestoBorrador)navigate(location.pathname,{replace:true,state:null});
+  },[location.state,location.pathname,navigate]);
   // =========================================================
   // CARGA DE PRODUCTOS Y TASAS DEL DÍA
   // =========================================================
@@ -122,6 +131,14 @@ export default function Presupuestos(){
   const detalleValido=filas.every(filaValida)&&Number.isFinite(totalUSD);
   const listo=filas.length>0&&detalleValido&&tasas&&Number.isFinite(totalCOP)&&Number.isFinite(totalBs)&&!procesando&&!producto&&!busqueda.trim();
   const mostrar=v=>detalleValido&&Number.isFinite(v)?dinero(v):"—";
+  // El pedido no necesita tasas: es un encargo, todavía no es una venta.
+  const listoPedido=filas.length>0&&detalleValido&&!procesando&&!producto&&!busqueda.trim();
+  const generarPedido=()=>{
+    if(!listoPedido||trasladandoPedido.current)return;
+    const articulos=filas.map(f=>({productoId:String(f.productoId),codigo:f.codigo,descripcion:f.descripcion,cantidad:numero(f.cantidad),precio:numero(f.precio)}));
+    trasladandoPedido.current=true;
+    navigate(esMonasterio?"/registrar-pedido-monasterio":"/registrar-pedido",{state:{presupuestoOrigen:{sede,fecha,articulos}}});
+  };
   // =========================================================
   // COMPARTIR Y LIMPIAR
   // =========================================================
@@ -182,10 +199,11 @@ export default function Presupuestos(){
       <div className="pr-totales"><div>DÓLARES (USD)<strong>{mostrar(totalUSD)}</strong></div><div>PESOS (COP)<strong>{mostrar(totalCOP)}</strong></div><div>BOLÍVARES (Bs.)<strong>{mostrar(totalBs)}</strong></div></div>
       <div className="pr-tasas">{tasas?"Tasas del "+fecha.split("-").reverse().join("/")+" · COP "+dinero(tasas.tasaP)+" · Bs. "+dinero(tasas.tasaD):procesando?"Consultando tasas...":"Tasas del día no disponibles."}{cargaFallida&&<button type="button" className="rv-boton-principal" disabled={procesando} onClick={()=>setRecarga(n=>n+1)}>REINTENTAR</button>}</div>
     </section>
-    {filas.length>0&&(producto||busqueda.trim())&&<p className="pr-ayuda">Agregue el producto seleccionado o borre la búsqueda antes de compartir.</p>}
+    {filas.length>0&&(producto||busqueda.trim())&&<p className="pr-ayuda">Agregue el producto seleccionado o borre la búsqueda antes de compartir o generar el pedido.</p>}
     <div className="rv-fila-botones pr-botones">
       <button type="button" className="rv-boton-principal" disabled={!listo} onClick={whatsapp}>WHATSAPP</button>
       <button type="button" className="rv-boton-principal" disabled={!listo} onClick={copiar}>COPIAR PRESUPUESTO</button>
+      <button type="button" className="rv-boton-principal" disabled={!listoPedido} onClick={generarPedido}>GENERAR PEDIDO</button>
       <button type="button" className="rv-boton-principal" onClick={limpiar} disabled={procesando}>LIMPIAR</button>
       <button type="button" className="rv-volver" onClick={volver}>VOLVER AL MENÚ</button>
     </div>

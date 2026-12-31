@@ -35,6 +35,13 @@ export default function RegistrarPedido({ sede = "TIENDITA" }) {
   const navigate=useNavigate();
   const location=useLocation();
   const pedidoId=location.state?.pedidoId;
+  const [presupuestoOrigen,setPresupuestoOrigen]=useState(()=>pedidoId?null:location.state?.presupuestoOrigen||null);
+  const [filasPresupuesto,setFilasPresupuesto]=useState([]);
+  const [cantidadesPresupuesto,setCantidadesPresupuesto]=useState({});
+  const [cargandoPresupuesto,setCargandoPresupuesto]=useState(Boolean(presupuestoOrigen));
+  const [presupuestoCargado,setPresupuestoCargado]=useState(false);
+  const [recargaPresupuesto,setRecargaPresupuesto]=useState(0);
+  const [errorPresupuesto,setErrorPresupuesto]=useState("");
   const [formulario, setFormulario] = useState(formularioInicial);
   const [modoCliente, setModoCliente] = useState("REGISTRADO");
   const [buscarCliente, setBuscarCliente] = useState("");
@@ -67,7 +74,7 @@ export default function RegistrarPedido({ sede = "TIENDITA" }) {
   const avanzar=(e,ref)=>{if(e.key==="Enter"&&!e.nativeEvent?.isComposing){e.preventDefault();foco(ref);}};
   useEffect(()=>{if(!pedidoId)clienteRef.current?.focus();},[pedidoId]);
   const enviado = Boolean(pedidoGuardado && pedidoGuardado.estado !== "SIN_ENVIAR");
-  const bloqueado = procesando || enviado || buscandoClientes;
+  const bloqueado = procesando || enviado || buscandoClientes || cargandoPresupuesto;
   const admiteFotos = articulos.some(a => CATEGORIAS_FOTOS.includes(a.categoria));
   useEffect(()=>{
   if(!pedidoId)return;
@@ -104,6 +111,77 @@ export default function RegistrarPedido({ sede = "TIENDITA" }) {
   });
   return()=>{vigente=false;};
 },[pedidoId,sede,navigate]);
+  // IMPORTAR PRESUPUESTO: SOLO SE PREPARA EL FORMULARIO, NO SE CREA UNA VENTA.
+  useEffect(()=>{
+    if(location.state?.presupuestoOrigen&&!pedidoId)navigate(location.pathname,{replace:true,state:null});
+  },[location.state,location.pathname,navigate,pedidoId]);
+  useEffect(()=>{
+    if(!presupuestoOrigen)return;
+    let vigente=true;
+    setCargandoPresupuesto(true);setErrorPresupuesto("");setFilasPresupuesto([]);
+    (async()=>{
+      try{
+        if(presupuestoOrigen.sede!==sede||!Array.isArray(presupuestoOrigen.articulos)||!presupuestoOrigen.articulos.length)
+          throw new Error("El presupuesto no corresponde a esta sede o no contiene artículos.");
+        const respuesta=await productosParaPedidos("",sede);
+        const catalogo=Array.isArray(respuesta)?respuesta:respuesta?.productos;
+        if(!Array.isArray(catalogo))throw new Error("No se pudo consultar el catálogo de pedidos.");
+        if(!vigente)return;
+        const porId=new Map(catalogo.map(p=>[String(p._id),p]));
+        const filas=presupuestoOrigen.articulos.map((f,i)=>{
+          const p=porId.get(String(f.productoId));
+          const cantidad=Number(f.cantidad),precio=Number(f.precio);
+          let motivo="";
+          if(!p||!CATEGORIAS.includes(p.categoriaPedido))motivo="No está habilitado para pedidos en esta sede.";
+          else if(!Number.isFinite(cantidad)||cantidad<=0||!Number.isSafeInteger(Math.round(cantidad*1e6))||Math.round(cantidad*1e6)/1e6!==cantidad||!Number.isFinite(precio)||precio<0)
+            motivo="Cantidad o precio cotizado inválido.";
+          return {...f,id:i,producto:p||null,cantidad,precio,motivo};
+        });
+        setFilasPresupuesto(filas);
+        setCantidadesPresupuesto(Object.fromEntries(filas.map(f=>[f.id,f.motivo?"0":String(f.cantidad)])));
+      }catch(err){if(vigente)setErrorPresupuesto(err.message);}
+      finally{if(vigente)setCargandoPresupuesto(false);}
+    })();
+    return()=>{vigente=false;};
+  },[presupuestoOrigen,sede,recargaPresupuesto]);
+  useEffect(()=>{
+    if(!presupuestoOrigen||presupuestoCargado||cargandoPresupuesto||errorPresupuesto)return;
+    const campo=document.querySelector(".rp-presupuesto-origen input:not(:disabled)");
+    campo?.focus();campo?.select();
+  },[presupuestoOrigen,presupuestoCargado,cargandoPresupuesto,errorPresupuesto]);
+  function cargarPresupuesto(){
+    if(bloqueado||presupuestoCargado||pedidoGuardado||facturaOrigen)return;
+    setError("");setMensaje("");
+    try{
+      if(articulos.length||articulo.productoId||indiceEdicion!==null)
+        throw new Error("Cargue el presupuesto antes de agregar artículos manualmente.");
+      const nuevos=[];
+      for(const f of filasPresupuesto){
+        const texto=String(cantidadesPresupuesto[f.id]??"0").trim();
+        if(!texto||Number(texto)===0)continue;
+        const n=Number(texto.replace(",","."));
+        if(f.motivo||!/^\d+(?:[.,]\d{1,6})?$/.test(texto)||!Number.isFinite(n)||n<=0||n>f.cantidad)
+          throw new Error("Revise la cantidad de "+f.descripcion+".");
+        const p=f.producto,tipo=p.tipoFormularioPedido||"GENERAL";
+        nuevos.push({...articuloInicial(),productoId:String(p._id),codigo:p.codigo,descripcion:p.descripcion,medida:p.medida||"",
+          categoria:p.categoriaPedido,tipoFormulario:tipo,cantidad:n,
+          presentacion:tipo==="EMPLATADO"?"EMPLATADO CALIENTE":"",
+          observaciones:"Presupuesto: USD "+String(f.precio)+" por "+(p.medida||"unidad")+". Precio de referencia; revisar al facturar."});
+      }
+      if(!nuevos.length)throw new Error("Seleccione al menos un artículo del presupuesto.");
+      if(nuevos.length>100)throw new Error("El pedido admite hasta 100 artículos.");
+      setArticulos(nuevos);setPresupuestoCargado(true);
+      setMensaje("Artículos del presupuesto cargados. Complete el cliente, los datos de entrega y las características particulares.");
+      foco(clienteRef);
+    }catch(err){setError(err.message);}
+  }
+  function volverPresupuesto(){
+    if(bloqueado||pedidoGuardado||!presupuestoOrigen)return;
+    if(presupuestoCargado||formulario.cliente||articulos.length||articulo.productoId){
+      if(!window.confirm("¿Volver al presupuesto? Los datos del pedido aún no guardados se perderán."))return;
+    }
+    navigate("/presupuestos",{replace:true,state:{presupuestoBorrador:presupuestoOrigen}});
+  }
   // IMPORTAR ARTÍCULOS DE UNA FACTURA SIN REPETIR EL COBRO
   async function consultarFactura(){
     if(bloqueado||buscandoFacturaRef.current||pedidoGuardado||facturaOrigen)return;
@@ -254,34 +332,34 @@ export default function RegistrarPedido({ sede = "TIENDITA" }) {
     }));
   }
   // VALIDAR ARTÍCULO
-  function validarArticulo() {
-    if (!articulo.productoId) throw new Error("Seleccione un producto.");
-    const cantidad = Number(articulo.cantidad);
+  function validarArticulo(item=articulo) {
+    if (!item.productoId) throw new Error("Seleccione un producto.");
+    const cantidad = Number(item.cantidad);
     if (!Number.isFinite(cantidad) || cantidad <= 0) {
       throw new Error("Ingrese una cantidad válida.");
     }
-    if (articulo.tipoFormulario === "MANTEL") {
-      const { largo, ancho, caida } = articulo.medidasAltar;
+    if (item.tipoFormulario === "MANTEL") {
+      const { largo, ancho, caida } = item.medidasAltar;
       if (
-        largo === "" || ancho === "" || caida === "" ||
+        largo == null || ancho == null || caida == null || largo === "" || ancho === "" || caida === "" ||
         !Number.isFinite(Number(largo)) ||
         !Number.isFinite(Number(ancho)) ||
         !Number.isFinite(Number(caida)) ||
         Number(largo) <= 0 || Number(ancho) <= 0 || Number(caida) < 0
       ) throw new Error("Ingrese las medidas completas del mantel.");
     }
-    if (["COMBO", "EMPLATADO"].includes(articulo.tipoFormulario) && !articulo.tipoCarne) {
+    if (["COMBO", "EMPLATADO"].includes(item.tipoFormulario) && !item.tipoCarne) {
       throw new Error("Seleccione el tipo de carne.");
     }
-    if (articulo.tipoFormulario === "EMPLATADO" &&
-        !PRESENTACIONES.includes(articulo.presentacion)) {
+    if (item.tipoFormulario === "EMPLATADO" &&
+        !PRESENTACIONES.includes(item.presentacion)) {
       throw new Error("Seleccione la presentación de la comida.");
     }
-    if (articulo.tipoFormulario === "PONCHE" && !articulo.sabor.trim()) {
+    if (item.tipoFormulario === "PONCHE" && !String(item.sabor||"").trim()) {
       throw new Error("Indique el sabor del ponche.");
     }
-    if (!CATEGORIAS_FOTOS.includes(articulo.categoria) &&
-        articulo.fotografias?.length) {
+    if (!CATEGORIAS_FOTOS.includes(item.categoria) &&
+        item.fotografias?.length) {
       throw new Error("Esta categoría no admite fotografías.");
     }
   }
@@ -481,7 +559,14 @@ export default function RegistrarPedido({ sede = "TIENDITA" }) {
   if (articulo.productoId || indiceEdicion !== null) {
     throw new Error("Agregue o termine de editar el artículo antes de guardar.");
   }
+  if(presupuestoOrigen&&!presupuestoCargado)throw new Error("Seleccione y cargue los artículos del presupuesto antes de guardar.");
   if (!articulos.length) throw new Error("Agregue al menos un artículo al pedido.");
+  if(presupuestoCargado){
+    for(const item of articulos){
+      try{validarArticulo(item);}
+      catch(err){throw new Error(item.descripcion+": "+err.message+" Edite el artículo antes de guardar.");}
+    }
+  }
   if(facturaOrigen&&!pedidoGuardado){
     if(String(formulario.clienteId)!==String(facturaOrigen.cliente._id))throw new Error("Seleccione el cliente de la factura.");
     if(formulario.lugarEntrega!==(sede==="MONASTERIO"?"RUBIO":"SAN CRISTÓBAL"))throw new Error("El lugar de entrega debe corresponder a la sede de la factura.");
@@ -653,13 +738,14 @@ export default function RegistrarPedido({ sede = "TIENDITA" }) {
     setFotografias([]);
     setPedidoGuardado(null);
     setNumeroFacturaOrigen("");setConsultaFactura(null);setFacturaOrigen(null);setCantidadesFactura({});setConfirmarPendiente(false);
+    setPresupuestoOrigen(null);setFilasPresupuesto([]);setCantidadesPresupuesto({});setPresupuestoCargado(false);setErrorPresupuesto("");setCargandoPresupuesto(false);
     setError("");
     foco(clienteRef);
   }
   // REGISTRAR OTRO PEDIDO
   function nuevoPedido() {
-    if (procesando || buscandoClientes) return;
-    if (!enviado && (articulos.length || formulario.cliente || pedidoGuardado || articulo.productoId)) {
+    if (procesando || buscandoClientes || cargandoPresupuesto) return;
+    if (!enviado && (presupuestoOrigen || articulos.length || formulario.cliente || pedidoGuardado || articulo.productoId)) {
       if (!window.confirm("¿Desea iniciar otro pedido? Los cambios que no haya guardado se perderán.")) return;
     }
     limpiarFormulario();
@@ -667,8 +753,8 @@ export default function RegistrarPedido({ sede = "TIENDITA" }) {
     if(pedidoId)navigate(location.pathname,{replace:true,state:null});
   }
   function volverMenu() {
-  if (procesando || buscandoClientes) return;
-  if (!enviado && (articulos.length || formulario.cliente || articulo.productoId)) {
+  if (procesando || buscandoClientes || cargandoPresupuesto) return;
+  if (!enviado && (presupuestoOrigen || articulos.length || formulario.cliente || articulo.productoId)) {
     if (!window.confirm("¿Desea volver al menú? Los cambios que no haya guardado se perderán.")) return;
   }
   navigate(sede === "MONASTERIO" ? "/menu-monasterio" : "/menu");
@@ -697,8 +783,30 @@ export default function RegistrarPedido({ sede = "TIENDITA" }) {
         {pedidoGuardado?.facturacion?.facturas?.length>0&&<p><strong>Facturación:</strong> {pedidoGuardado.facturacion.estado?.replace(/_/g," ")} · {pedidoGuardado.facturacion.facturas.map(f=>"#"+f.factura+" ("+f.estado+")").join(", ")}</p>}
       </div>
       {sede==="MONASTERIO"&&mensaje&&<p className="rp-exito" role="status">{mensaje}</p>}
+      {/* PRESUPUESTO DE ORIGEN (OPCIONAL) */}
+      {presupuestoOrigen&&!pedidoGuardado&&<fieldset className="rp-seccion rp-presupuesto-origen" disabled={bloqueado}>
+        <legend>PRESUPUESTO DE ORIGEN</legend>
+        {cargandoPresupuesto?<p role="status">Procesando, por favor espere...</p>:errorPresupuesto?<><p className="rp-error" role="alert">{errorPresupuesto}</p><button type="button" className="rp-boton" onClick={()=>setRecargaPresupuesto(n=>n+1)}>REINTENTAR</button></>:presupuestoCargado?
+          <p>Presupuesto cargado. Revise los artículos y complete las características particulares. Los precios de referencia aparecen en las observaciones de cada artículo.</p>:<>
+            <p>Revise las cantidades que el cliente encargó. Escriba 0 para dejar un artículo fuera del pedido.</p>
+            <div className="rp-tabla-contenedor"><table className="rp-tabla">
+              <thead><tr><th>Producto</th><th>Precio cotizado (USD)</th><th>Cantidad cotizada</th><th>Cantidad para pedido</th><th>Estado</th></tr></thead>
+              <tbody>{filasPresupuesto.map(f=><tr key={f.id}>
+                <td>{f.codigo} — {f.descripcion}</td>
+                <td>{Number.isFinite(f.precio)?f.precio:"—"}</td><td>{Number.isFinite(f.cantidad)?f.cantidad:"—"}</td>
+                <td><input type="text" inputMode="decimal" aria-label={"Cantidad para pedido de "+f.descripcion}
+                  disabled={Boolean(f.motivo)} value={cantidadesPresupuesto[f.id]??"0"}
+                  onFocus={e=>e.target.select()} onChange={e=>setCantidadesPresupuesto(prev=>({...prev,[f.id]:e.target.value}))}
+                  onKeyDown={e=>{if(e.key==="Enter"&&!e.nativeEvent?.isComposing){e.preventDefault();const campos=[...e.currentTarget.closest("table").querySelectorAll("input:not(:disabled)")];const siguiente=campos[campos.indexOf(e.currentTarget)+1];(siguiente||e.currentTarget.closest("fieldset").querySelector("[data-cargar-presupuesto]"))?.focus();}}}/></td>
+                <td>{f.motivo||"Disponible para pedidos"}</td>
+              </tr>)}</tbody>
+            </table></div>
+            <div className="rp-acciones"><button type="button" data-cargar-presupuesto className="rp-boton" disabled={!filasPresupuesto.some(f=>!f.motivo)} onClick={cargarPresupuesto}>CARGAR ARTÍCULOS</button></div>
+          </>}
+        <div className="rp-acciones"><button type="button" className="rp-volver" onClick={volverPresupuesto}>VOLVER AL PRESUPUESTO</button></div>
+      </fieldset>}
       {/* FACTURA DE ORIGEN (OPCIONAL) */}
-      {!pedidoId&&!pedidoGuardado&&<fieldset className="rp-seccion" disabled={bloqueado}>
+      {!presupuestoOrigen&&!pedidoId&&!pedidoGuardado&&<fieldset className="rp-seccion" disabled={bloqueado}>
         <legend>GENERAR PEDIDO DESDE FACTURA (OPCIONAL)</legend>
         <div className="rp-buscador-cliente">
           <input aria-label="Número de factura" placeholder="N.º de factura" inputMode="numeric" value={numeroFacturaOrigen}
