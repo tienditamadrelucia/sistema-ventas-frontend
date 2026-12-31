@@ -1,0 +1,48 @@
+/* Paleta oficial. Todos los estilos quedan limitados al menú móvil. */
+.sv-movil{
+  --sv-encabezado:#84B09C;--sv-seccion:#F9CEAE;
+  --sv-accion:#84B09C;--sv-volver:#FC9E9B;
+  box-sizing:border-box;width:100%;min-height:100vh;background:#FFFFFF;
+  color:#000000;font-family:Arial,sans-serif;padding-bottom:calc(24px + env(safe-area-inset-bottom,0px));
+}
+.sv-movil-monasterio{
+  --sv-encabezado:#B8862D;--sv-seccion:#E8D1A5;
+  --sv-accion:#5A2D16;--sv-volver:#5A2D16;
+}
+.sv-movil *{box-sizing:border-box}
+.sv-movil-encabezado{
+  background:var(--sv-encabezado);color:#FFFFFF;text-align:center;
+  padding:calc(20px + env(safe-area-inset-top,0px)) 16px 18px;
+}
+.sv-movil-encabezado h1{font-size:21px;margin:0;font-weight:700;line-height:1.25}
+.sv-movil-encabezado p{font-size:15px;margin:8px 0 0;font-weight:700;overflow-wrap:anywhere}
+.sv-movil-contenido{max-width:540px;margin:0 auto;padding:20px 16px 64px;display:grid;gap:12px}
+.sv-movil-seccion{border:1px solid #CCCCCC;border-radius:9px;overflow:hidden;background:#FFFFFF}
+.sv-movil button{
+  font:700 16px Arial,sans-serif;cursor:pointer;min-height:48px;
+  width:100%;border:0;border-radius:7px;padding:12px 14px;
+  white-space:normal;line-height:1.2;
+}
+.sv-movil button:disabled{opacity:.6;cursor:wait}
+.sv-movil button:focus-visible{outline:2px solid #000000;outline-offset:-3px}
+.sv-movil button.sv-movil-seccion-titulo{
+  border-radius:0;text-align:left;display:flex;align-items:center;justify-content:space-between;
+  background:var(--sv-seccion);color:#000000;min-height:58px;
+}
+.sv-movil-seccion-titulo span{font-size:24px;margin-left:12px}
+.sv-movil-opciones{padding:12px;display:grid;gap:9px}
+.sv-movil-opciones[hidden]{display:none}
+.sv-movil button.sv-movil-accion{background:var(--sv-accion);color:#FFFFFF}
+.sv-movil button.sv-movil-navegar{background:var(--sv-encabezado);color:#FFFFFF}
+.sv-movil button.sv-movil-salir{
+  background:var(--sv-volver);color:#FFFFFF;font-weight:700;margin-top:4px;
+}
+.sv-movil-no-disponible{padding:14px;background:var(--sv-seccion);color:#000000}
+.sv-movil-pendiente{font-size:13px;line-height:1.4;margin:5px 0 0}
+.sv-movil-procesando,.sv-movil-aviso{
+  position:fixed;z-index:999999;bottom:0;left:0;right:0;
+  padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));
+  text-align:center;color:#FFFFFF;font:700 15px Arial,sans-serif;background:#84868A;
+}
+.sv-movil-aviso{background:var(--sv-encabezado);display:flex;align-items:center;justify-content:center;gap:12px}
+.sv-movil-aviso button{width:36px;min-height:36px;color:#FFFFFF;background:transparent;padding:0;font-size:24px}

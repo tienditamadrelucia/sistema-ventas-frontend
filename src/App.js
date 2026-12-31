@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from "react";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import React, { useEffect } from "react";
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import "./App.css";
 
 import Login from "./pages/Login";
@@ -61,12 +61,27 @@ import PedidosTiendita from "./pages/PedidosTiendita";
 import RegularizarEntradasPedidos from "./pages/RegularizarEntradasPedidos";
 import ControlSesion from "./components/ControlSesion";
 import Presupuestos from "./pages/Presupuestos";
+import MenuSegunPantalla from "./pages/MenuSegunPantalla";
+import { registrarPWAMovil } from "./utils/pwaMovil";
+import "./pages/AccesoMovil.css";
 
-function App() { 
+function TemaSedeMovil(){
+  const {pathname}=useLocation();
+  useEffect(()=>{
+    const etiqueta=document.querySelector('meta[name="theme-color"]');
+    if(!etiqueta)return;
+    const sede=pathname==="/"||pathname==="/seleccionar-sede"?"":localStorage.getItem("sede");
+    etiqueta.setAttribute("content",sede==="MONASTERIO"?"#B8862D":"#84B09C");
+  },[pathname]);
+  return null;
+}
 
+function App() {
+  useEffect(() => { registrarPWAMovil(); }, []);
   return (
     <BrowserRouter>
       <ControlSesion />
+      <TemaSedeMovil />
         <Routes>
 
         {/* LOGIN */}
@@ -86,7 +101,7 @@ function App() {
           path="/menu"
           element={
             <ProtectedRoute>
-              <Menu />
+              <MenuSegunPantalla sede="TIENDITA"><Menu /></MenuSegunPantalla>
             </ProtectedRoute>
           }
         /> 
@@ -95,7 +110,7 @@ function App() {
           path="/menu-monasterio"
           element={
             <ProtectedRoute>
-            <MenuMonasterio />
+            <MenuSegunPantalla sede="MONASTERIO"><MenuMonasterio /></MenuSegunPantalla>
             </ProtectedRoute>
           }
         />

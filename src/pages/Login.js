@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import axios from "axios";
 import logo from "../assets/logoConvento.png";
 import { useNavigate } from "react-router-dom";
@@ -6,22 +6,10 @@ import { buscarUsuario } from "../services/usuarios";
 
 axios.defaults.withCredentials = true;
 
-const estiloBoton = {
-  width: "100%",
-  padding: "10px",
-  backgroundColor: "#ff7aa2",
-  color: "white",
-  border: "1px solid #ccc",
-  borderRadius: "8px",
-  fontWeight: "900",
-  fontFamily: "Arial Black, Arial, sans-serif",
-  letterSpacing: "1px",
-  cursor: "pointer",
-  marginTop: "10px"
-}; 
-
 function Login() {
   const navigate = useNavigate();
+  const campoClave = useRef(null);
+  const bloqueo = useRef(false);
   
   const [nombre, setNombre] = useState("");
   const [contraseña, setContraseña] = useState("");
@@ -32,8 +20,8 @@ function Login() {
   const manejarLogin = async (e) => {
   e.preventDefault();
 
-  if (procesando) return;
-
+  if (bloqueo.current) return;
+  bloqueo.current = true;
   setProcesando(true);
   setMensaje("");
 
@@ -74,12 +62,13 @@ function Login() {
     );
 
   } finally {
+    bloqueo.current = false;
     setProcesando(false);
   }
 };
 
   return (
-    <div>
+    <div className="sv-acceso-login">
       {procesando && (
       <div style={{
         background: "#84868A",
@@ -97,7 +86,7 @@ function Login() {
       </div>
       )}
 
-    <div style={{
+    <div className="sv-acceso-tarjeta" style={{
       width: "90%",
       maxWidth: "700px",
       margin: "40px auto",
@@ -134,6 +123,13 @@ function Login() {
         <div style={{ position: "relative", marginBottom: "10px" }}>
           <input
             type="text"
+            autoFocus
+            autoComplete="username"
+            autoCapitalize="none"
+            spellCheck={false}
+            aria-label="Usuario"
+            disabled={procesando}
+            onKeyDown={e=>{if(e.key==="Enter"&&!e.nativeEvent.isComposing){e.preventDefault();campoClave.current?.focus();}}}
             placeholder="Usuario"
             value={nombre}
             onChange={(e) => setNombre(e.target.value)}
@@ -150,6 +146,8 @@ function Login() {
 
           <button
             type="button"
+            disabled={procesando}
+            aria-label="Borrar usuario"
             onClick={() => setNombre("")}
             style={{
               position: "absolute",
@@ -169,6 +167,10 @@ function Login() {
         
         <div style={{ position: "relative", marginBottom: "10px" }}>
           <input
+            ref={campoClave}
+            autoComplete="current-password"
+            aria-label="Contraseña"
+            disabled={procesando}
             type={mostrarContraseña ? "text" : "password"}
             placeholder="Contraseña"
             value={contraseña}
@@ -187,6 +189,8 @@ function Login() {
           {/* Botón para mostrar/ocultar */}
           <button
             type="button"
+            disabled={procesando}
+            aria-label={mostrarContraseña?"Ocultar contraseña":"Mostrar contraseña"}
             onClick={() => setMostrarContraseña(!mostrarContraseña)}
             style={{
               position: "absolute",
@@ -205,6 +209,8 @@ function Login() {
           {/* Botón X para borrar */}
           <button
             type="button"
+            disabled={procesando}
+            aria-label="Borrar contraseña"
             onClick={() => setContraseña("")}
             style={{
               position: "absolute",
@@ -224,6 +230,8 @@ function Login() {
 
         <button
           type="submit"
+          disabled={procesando}
+          className="sv-acceso-entrar"
           style={{
             width: "100%",
             padding: "10px",
@@ -241,7 +249,7 @@ function Login() {
             ENTRAR
         </button>      
       </form>
-      {mensaje && <p>{mensaje}</p>}
+      {mensaje && !procesando && <div className="sv-acceso-aviso" role="alert">{mensaje}<button type="button" aria-label="Cerrar aviso" onClick={()=>setMensaje("")}>×</button></div>}
     </div>
     </div>
   );

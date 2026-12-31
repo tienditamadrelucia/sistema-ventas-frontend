@@ -1,10 +1,12 @@
-import React from "react";
+import React,{useRef,useState} from "react";
 import { useNavigate } from "react-router-dom";
 import encabezado from "../assets/encabezadoMonasterio.png";
 import { API_URL } from "../config";
 
 function SeleccionSede() {
   const navigate = useNavigate();
+  const bloqueo=useRef(false);
+  const [procesando,setProcesando]=useState(false);
   
   const accesoTiendita =
   localStorage.getItem("accesoTiendita") === "true";
@@ -57,35 +59,27 @@ function SeleccionSede() {
   }
 };
 
-  const entrarTiendita = async () => {
-  if (!accesoTiendita) {
-    alert("No tiene autorización para acceder a la Tiendita.");
-    return;
-  }
-
-  localStorage.setItem("sede", "TIENDITA");
-
-  // Verificar únicamente las tasas de TIENDITA
-  await verificarTasas("TIENDITA");
-
-  // Haya o no tasas, continúa al menú
-  navigate("/menu", { replace: true });
-};
-
-  const entrarMonasterio = async () => {
-  if (!accesoMonasterio) {
-    alert("No tiene autorización para acceder al Monasterio.");
-    return;
-  }
-
-  localStorage.setItem("sede", "MONASTERIO");
-
-  // Verificar únicamente las tasas del MONASTERIO
-  await verificarTasas("MONASTERIO");
-
-  // Haya o no tasas, continúa al menú
-  navigate("/menu-monasterio", { replace: true });
-};
+  // =========================================================
+  // SELECCIONAR SEDE SIN DUPLICAR SOLICITUDES
+  // =========================================================
+  const entrar=async(sede)=>{
+    if(bloqueo.current)return;
+    const autorizado=sede==="TIENDITA"?accesoTiendita:accesoMonasterio;
+    if(!autorizado){
+      alert("No tiene autorización para acceder a esta sede.");
+      return;
+    }
+    bloqueo.current=true;
+    setProcesando(true);
+    try{
+      localStorage.setItem("sede",sede);
+      await verificarTasas(sede);
+      navigate(sede==="TIENDITA"?"/menu":"/menu-monasterio",{replace:true});
+    }finally{
+      bloqueo.current=false;
+      setProcesando(false);
+    }
+  };
 
   const boton = {
     width: "280px",
@@ -102,6 +96,7 @@ function SeleccionSede() {
 
   return (
     <div
+      className="sv-acceso-sede"
       style={{
         minHeight: "100vh",
         backgroundColor: "#ffffff",
@@ -143,6 +138,7 @@ function SeleccionSede() {
       </p>
 
       <div
+        className="sv-acceso-sede-opciones"
         style={{
           display: "flex",
           justifyContent: "center",
@@ -152,7 +148,10 @@ function SeleccionSede() {
       >
         {accesoTiendita && (
           <button
-            onClick={entrarTiendita}
+            type="button"
+            className="sv-sede-tiendita"
+            disabled={procesando}
+            onClick={()=>entrar("TIENDITA")}
             style={{
             ...boton,
             backgroundColor: "#FC9E9B"
@@ -173,7 +172,10 @@ function SeleccionSede() {
 
         {accesoMonasterio && (
           <button
-            onClick={entrarMonasterio}
+            type="button"
+            className="sv-sede-monasterio"
+            disabled={procesando}
+            onClick={()=>entrar("MONASTERIO")}
             style={{
             ...boton,
             backgroundColor: "#75421F"
@@ -206,6 +208,7 @@ function SeleccionSede() {
           </div>
         )}
       </div>
+      {procesando&&<div className="sv-acceso-procesando" role="status">Procesando, por favor espere...</div>}
     </div>
   );
 }
