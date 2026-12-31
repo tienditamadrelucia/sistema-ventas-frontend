@@ -61,3 +61,34 @@
   background:#FC9E9B;
   color:#FFFFFF;
 }
+
+.sv-movil-contenido{
+  width:100%;
+  max-width:none;
+  padding:16px 10px;
+  gap:12px;
+}
+
+.sv-movil button,
+.sv-movil button.sv-movil-seccion-titulo{
+  font-size:22px;
+  font-weight:bold;
+  min-height:65px;
+  width:100%;
+}
+
+.sv-movil-encabezado h1{
+  font-size:24px;
+}
+
+.sv-movil-encabezado p{
+  font-size:18px;
+}
+
+.sv-movil-no-disponible strong{
+  font-size:22px;
+}
+
+.sv-movil-pendiente{
+  font-size:16px;
+}
