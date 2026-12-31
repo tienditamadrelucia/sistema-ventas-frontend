@@ -13,7 +13,8 @@ import ModalTasas from "../components/Tasas/ModalTasas";
 import { cargarTasasPorFecha } from "../services/ser_tasas";
 import { obtenerFechaVenezuela } from "../utils/fechaVenezuela";
 import RegistroVentaVista from "../components/Ventas/RegistroVentaVista";
-import {buscarPedidoParaFacturar} from "../services/pedidosAPI";
+import {consultarPreventa} from "../services/operacionMovilAPI";
+import {buscarPedidoParaFacturar,consultarPedido} from "../services/pedidosAPI";
 import useFilasVenta from "../components/Ventas/useFilasVenta";
 
 const normalizarNombrePedido=valor=>String(valor||"")
@@ -24,6 +25,10 @@ const Ventas = () => {
   const navigate = useNavigate();
   const location=useLocation();
   const pedidoVenta=location.state?.facturarPedido||null;
+  const preventaId=location.state?.preventaId||null;
+  const [preventa,setPreventa]=useState(null);
+  const [errorPreventa,setErrorPreventa]=useState("");
+  const cargaPreventaRef=useRef(false);
   const pedidoCargadoRef=useRef(false);
   const clientePedidoCargadoRef=useRef(false);
   const [productosCargados,setProductosCargados]=useState(false);
@@ -365,6 +370,37 @@ useEffect(()=>{
   // eslint-disable-next-line react-hooks/exhaustive-deps
 },[pedidoVenta,listaClientes]);
 
+// CARGAR PREVENTA EN CAJA SIN CREAR OTRA FACTURA NI REGISTRAR PAGOS.
+useEffect(()=>{
+  if(!preventaId||cargaPreventaRef.current||!productosCargados||!listaClientes.length)return;
+  cargaPreventaRef.current=true;
+  setProcesando(true);
+  (async()=>{
+    try{
+      if(sedeActual!=="TIENDITA"||pedidoVenta)throw new Error("La preventa corresponde exclusivamente a Tiendita.");
+      const {preventa:p}=await consultarPreventa(preventaId);
+      if(p.estado!=="PENDIENTE")throw new Error("La preventa ya está "+p.estado+(p.factura?" en la factura "+p.factura:"")+".");
+      const candidatos=listaClientes.filter(c=>c.identificacion===p.cliente);
+      if(candidatos.length!==1)throw new Error("No se encontró un cliente único para la preventa.");
+      const cliente=candidatos[0],pedidos={};
+      for(const id of [...new Set(p.articulos.filter(a=>a.pedidoId).map(a=>String(a.pedidoId)))]){
+        const d=await consultarPedido(id,"TIENDITA");
+        const {pedido}=await buscarPedidoParaFacturar(String(d.pedido.numero),"TIENDITA");
+        if(String(pedido.id)!==id||!pedido.pendientes?.length)throw new Error("El pedido "+d.pedido.numero+" ya no tiene artículos pendientes. Revise la preventa.");
+        pedidos[id]=pedido;
+      }
+      const filas=p.articulos.map(a=>{
+        const prod=listaProductos.find(x=>String(x._id)===String(a.productoId)),id=a.pedidoId?String(a.pedidoId):null;
+        if(!prod||!Number.isFinite(a.precio)||a.precio<=0||!(a.cantidad>0))throw new Error("Revise el catálogo o precio de "+a.descripcion+".");
+        return {idProducto:prod._id,codigo:prod.codigo,descripcion:prod.descripcion,cantidad:a.cantidad,precioVenta:a.precio,descuento:0,total:a.cantidad*a.precio,...(id?{pedidoId:id,pedidoNumero:pedidos[id].numero}:{})};
+      });
+      setClienteSeleccionado(cliente);setIdentificacion(cliente.identificacion);setNombreCliente(cliente.nombreCompleto);
+      setPedidosCargados(pedidos);setListaFactura(filas);setPreventa(p);
+    }catch(e){setErrorPreventa(e.message);}finally{setProcesando(false);}
+  })();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+},[preventaId,productosCargados,listaClientes,sedeActual]);
+
 // AGREGAR OTRO PEDIDO A LA FACTURA SIN PERDER LAS FILAS EXISTENTES
 const coincideClientePedido=(pedido,c)=>Boolean(c&&(
   pedido.clienteId?String(c._id)===String(pedido.clienteId):
@@ -413,6 +449,16 @@ const buscarPedidoVenta=async()=>{
   finally{buscandoPedidoRef.current=false;setProcesando(false);enfocarCampo(numeroPedidoRef);}
 };
 const validarPedidoVenta=()=>{
+  if(preventaId){
+    if(!preventa||errorPreventa||venta||identificacion!==preventa.cliente){
+      alert(errorPreventa||"Conserve el cliente de la preventa y espere su carga.");return false;
+    }
+    const ids=new Set(listaFactura.filter(a=>a.pedidoId).map(a=>String(a.pedidoId)));
+    const originales=new Set(preventa.articulos.filter(a=>a.pedidoId).map(a=>String(a.pedidoId)));
+    if(ids.size!==originales.size||[...originales].some(id=>!ids.has(id))){
+      alert("Conserve los pedidos de la preventa. Si corresponde otro pedido, anule y prepare una nueva.");return false;
+    }
+  }
   if(pedidoVenta&&(!pedidoCargadoRef.current||errorPedido||pedidoVenta.sede!==sedeActual||venta)){
     alert(errorPedido||"No se pudo preparar la factura del pedido. Regrese y consulte el pedido.");return false;
   }
@@ -1163,6 +1209,7 @@ const validarPedidoVenta=()=>{
 
     try {
       const operacion = {
+        ...(preventa?{preventaId:String(preventa._id),versionPreventa:preventa.version}:{}),
         ventaId:venta?._id||null,
 
         versionVenta: venta
@@ -1287,6 +1334,7 @@ const validarPedidoVenta=()=>{
         )
       );
 
+      if(preventaId)navigate("/preventas-caja",{replace:true});
       try {
         await registrarAccion(
           `Guardó factura N° ${data.factura} - ${sedeActual}`
@@ -1348,6 +1396,7 @@ const validarPedidoVenta=()=>{
       return;
     }
 
+    if(preventaId){navigate("/preventas-caja",{replace:true});return;}
     if(pedidoVenta){
       navigate(
         pedidoVenta.sede==="MONASTERIO"?"/pedidos-monasterio":"/pedidos-tiendita",
@@ -1370,7 +1419,7 @@ const validarPedidoVenta=()=>{
   };
 
   const pagarFactura = async () => {
-    if(pedidoVenta||listaFactura.some(f=>f.pedidoId)){
+    if(preventaId||pedidoVenta||listaFactura.some(f=>f.pedidoId)){
       alert("Para asociar una factura existente, regrese al pedido y use VINCULAR FACTURA.");
       return;
     }
@@ -1564,6 +1613,7 @@ const validarPedidoVenta=()=>{
   };
 
   const limpiarVenta = () => {
+    if(preventaId){alert("Para descartar, vuelva a Preventas en caja. La preventa seguirá pendiente.");return;}
     if(pedidoVenta){
         alert("Para descartar esta factura, regrese al pedido y consulte nuevamente sus productos pendientes.");
       return;
@@ -1624,6 +1674,13 @@ const validarPedidoVenta=()=>{
 
   return (
     <div>
+      {preventaId&&<div style={{background:"#F9CEAE",padding:12,textAlign:"center",border:"1px solid #ccc"}}>
+        <strong>{preventa?"PREVENTA "+preventa.numero+" · "+preventa.nombreCliente:"CARGAR PREVENTA"}</strong>
+        {preventa?.observaciones&&<p>{preventa.observaciones}</p>}
+        {errorPreventa?<p role="alert">{errorPreventa}</p>:!preventa?<p>Procesando...</p>:<p>Revise los artículos y registre el pago en caja.</p>}
+        <button type="button" disabled={procesando} onClick={confirmarSalida}>VOLVER A PREVENTAS</button>
+      </div>}
+      {!preventaId&&!pedidoVenta&&!esMonasterio&&<div style={{textAlign:"center",padding:6}}><button type="button" disabled={procesando||Boolean(venta)||Boolean(operacionPendienteRef.current)} style={{background:"#84B09C",color:"white",fontWeight:"bold",border:0,borderRadius:5,padding:8}} onClick={()=>{if((listaFactura.length||editorFilas.hayContenido||pagoData?.preparado)&&!window.confirm("¿Descartar los cambios para consultar preventas?"))return;navigate("/preventas-caja");}}>PREVENTAS PENDIENTES</button></div>}
       {pedidoVenta&&(
         <div style={{
             backgroundColor:esMonasterio?"#E8D1A5":"#F9CEAE",
@@ -1644,7 +1701,7 @@ const validarPedidoVenta=()=>{
       <RegistroVentaVista
         datos={{
           editorFilas,
-          numeroPedido,mensajePedido,puedeBuscarPedido:!venta&&!pagoData?.preparado,
+          numeroPedido,mensajePedido,puedeBuscarPedido:!preventaId&&!venta&&!pagoData?.preparado,
           sedeActual,
           esMonasterio,
           fecha,

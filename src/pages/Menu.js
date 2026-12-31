@@ -310,11 +310,15 @@ function Menu(){
             <button style={botonSubmenu} onClick={()=>ingresar("/ventas","Entró al módulo Registro de Ventas",true)}>
               Registro
             </button>
+            <button style={botonSubmenu} onClick={()=>ingresar("/preventas-caja","Ingresó a Preventas en caja",true)}>Preventas pendientes</button>
+            <button style={botonSubmenu} onClick={()=>ingresar("/preparar-venta","Ingresó a Preparar venta")}>Preparar venta</button>
             <button style={botonSubmenu} onClick={()=>ingresar("/consulta","Entró al módulo Consulta de Ventas",true)}>
               Consulta
             </button>
           </>
         )}
+
+        <button style={botonPrincipalSimple} onClick={()=>ingresar("/recepcion-mercancia","Ingresó a Recepción de mercancía")}>RECIBIR MERCANCÍA</button>
 
         {/* PEDIDOS */}
         <button style={botonPrincipal} onClick={()=>setOpenPedidos(!openPedidos)}>

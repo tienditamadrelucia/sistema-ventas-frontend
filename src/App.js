@@ -62,6 +62,8 @@ import RegularizarEntradasPedidos from "./pages/RegularizarEntradasPedidos";
 import ControlSesion from "./components/ControlSesion";
 import Presupuestos from "./pages/Presupuestos";
 import MenuSegunPantalla from "./pages/MenuSegunPantalla";
+import PreventaMovil from "./pages/PreventaMovil";
+import EnviosUnificados from "./pages/EnviosUnificados";
 import { registrarPWAMovil } from "./utils/pwaMovil";
 import "./pages/AccesoMovil.css";
 
@@ -145,6 +147,12 @@ function App() {
         <Route path="/importarExcel" element={<ProtectedRoute><ImportarExcel /></ProtectedRoute>} />
         <Route path="/clientes" element={<ProtectedRoute><Clientes /></ProtectedRoute>} />
         <Route path="/ventas" element={<ProtectedRoute><Ventas /></ProtectedRoute>} />
+        <Route path="/preparar-venta" element={<ProtectedRoute><PreventaMovil key="preparar" modo="preparar"/></ProtectedRoute>}/>
+        <Route path="/preventas-enviadas" element={<ProtectedRoute><PreventaMovil key="enviadas" modo="enviadas"/></ProtectedRoute>}/>
+        <Route path="/preventas-caja" element={<ProtectedRoute><PreventaMovil key="caja" modo="caja"/></ProtectedRoute>}/>
+        <Route path="/salida-tiendita" element={<ProtectedRoute><EnviosUnificados key="salida" modo="salida"/></ProtectedRoute>}/>
+        <Route path="/recepcion-mercancia" element={<ProtectedRoute><EnviosUnificados key="recepcion" modo="recepcion"/></ProtectedRoute>}/>
+        <Route path="/historial-envios" element={<ProtectedRoute><EnviosUnificados key="historial" modo="historial"/></ProtectedRoute>}/>
         <Route path="/categorias" element={<ProtectedRoute><Categorias /></ProtectedRoute>} />
         <Route path="/tasas" element={<ProtectedRoute><Tasas /></ProtectedRoute>} />
         <Route path="/prueba" element={<ProtectedRoute><Prueba /></ProtectedRoute>} />

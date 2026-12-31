@@ -11,11 +11,15 @@ const esPantallaMovil=()=>typeof window!=="undefined"&&window.matchMedia(consult
 // =========================================================
 const menus={
   TIENDITA:[
-    {titulo:"Preparar venta",pendiente:"Prefacturas hacia caja y consulta de enviadas: próxima fase"},
+    {titulo:"Preparar venta",opciones:[
+      ["Nueva preventa","/preparar-venta"],
+      ["Preventas enviadas","/preventas-enviadas"]
+    ]},
     {titulo:"Recibir mercancía",opciones:[
-      ["Recibir pedidos","/pedidos-tiendita"],
-      ["Recibir huevos","/huevos/recepcion"],
-      ["Recibir pollo","/recibir-envios"],
+      ["Recibir envío unificado","/recepcion-mercancia"],
+      ["Recibir pedidos (envíos anteriores)","/pedidos-tiendita"],
+      ["Recibir huevos (envíos anteriores)","/huevos/recepcion"],
+      ["Recibir pollo (envíos anteriores)","/recibir-envios"],
       ["Registrar otras entradas","/documentos-entradas"]
     ]},
     {titulo:"Gestión de pedidos",opciones:[
@@ -26,18 +30,14 @@ const menus={
     {titulo:"Consultar productos",ruta:"/consulta-productos"}
   ],
   MONASTERIO:[
-    {titulo:"Salida a Tiendita",opciones:[
-      ["Despachar pedidos","/pedidos-monasterio"],
-      ["Huevos","/huevos/grupos"],
-      ["Pollos","/lotes-crianza"]
-    ],pendiente:"Salida unificada: próxima fase"},
+    {titulo:"Salida a Tiendita",ruta:"/salida-tiendita"},
     {titulo:"Gestión de pedidos",opciones:[
       ["Registrar pedido","/registrar-pedido-monasterio"],
       ["Consultar pedidos","/pedidos-monasterio"]
     ]},
     {titulo:"Presupuestos",ruta:"/presupuestos"},
     {titulo:"Consultar productos",ruta:"/consulta-productos"},
-    {titulo:"Historial de envíos",pendiente:"Historial unificado: próxima fase"}
+    {titulo:"Historial de envíos",ruta:"/historial-envios"}
   ]
 };
 

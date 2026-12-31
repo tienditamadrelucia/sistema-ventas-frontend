@@ -530,6 +530,15 @@ function MenuMonasterio() {
             </>      
           )}    
 
+          <button style={botonPrincipalSimple} onClick={async()=>{
+            await registrarAccion("Ingresó a Salida a Tiendita");
+            navigate("/salida-tiendita");
+          }}>SALIDA A TIENDITA</button>
+          <button style={botonPrincipalSimple} onClick={async()=>{
+            await registrarAccion("Ingresó al Historial de envíos");
+            navigate("/historial-envios");
+          }}>HISTORIAL DE ENVÍOS</button>
+
           {/* PEDIDOS */}
           <button
             style={botonPrincipal}
