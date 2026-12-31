@@ -46,3 +46,18 @@
 }
 .sv-movil-aviso{background:var(--sv-encabezado);display:flex;align-items:center;justify-content:center;gap:12px}
 .sv-movil-aviso button{width:36px;min-height:36px;color:#FFFFFF;background:transparent;padding:0;font-size:24px}
+
+.sv-movil button{
+  font-size:20px;
+  font-weight:bold;
+  min-height:65px;
+}
+
+.sv-movil-encabezado h1{
+  font-size:24px;
+}
+
+.sv-movil-tiendita .sv-movil-encabezado{
+  background:#FC9E9B;
+  color:#FFFFFF;
+}
