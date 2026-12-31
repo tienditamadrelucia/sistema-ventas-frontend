@@ -34,6 +34,8 @@ const ESTADOS = {
   ENTREGADO: "Entregado al cliente",
   CANCELADO: "Cancelado"
 };
+const [lugarEntrega,setLugarEntrega]=useState("");
+const busquedaRef=useRef(null);
 
 function fechaTexto(fecha) {
   if (!fecha) return "—";
@@ -140,40 +142,52 @@ export default function PedidosMonasterio() {
     return () => clearInterval(reloj);
   }, []);
 
-  async function cargarPedidos(numeroPagina = 1) {
-    setCargando(true);
-    setError("");
-    try {
-      const filtros = {
-        sede: SEDE, estado, pagina: numeroPagina, limite: 50
-      };
-      if (categoria) filtros.categoria = categoria;
-      if (buscar.trim()) filtros.buscar = buscar.trim();
-      const datos = await listarPedidos(filtros);
-      setPedidos(datos.pedidos || []);
-      alertasPedidos(SEDE)
+  async function cargarPedidos(numeroPagina=1,limpiar=false){
+  setCargando(true);
+  setError("");
+  try{
+    const filtros={
+      sede:SEDE,
+      estado:limpiar?"ACTIVOS":estado,
+      pagina:numeroPagina,
+      limite:50
+    };
+    if(!limpiar&&categoria)filtros.categoria=categoria;
+    if(!limpiar&&lugarEntrega)filtros.lugarEntrega=lugarEntrega;
+    if(!limpiar&&buscar.trim())filtros.buscar=buscar.trim();
+
+    const datos=await listarPedidos(filtros);
+    setPedidos(datos.pedidos||[]);
+    alertasPedidos(SEDE)
       .then(r=>setPendientesFacturacion(r.contadores?.pendientesFacturacion??null))
       .catch(()=>setPendientesFacturacion(null));
-      setPagina(datos.pagina || numeroPagina);
-      setTotalPaginas(datos.totalPaginas || 1);
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setCargando(false);
-    }
+    setPagina(datos.pagina||numeroPagina);
+    setTotalPaginas(datos.totalPaginas||1);
+  }catch(e){
+    setError(e.message);
+  }finally{
+    setCargando(false);
   }
-  useEffect(() => {
-    cargarPedidos(1);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [categoria, estado]);
+}
 
   useEffect(()=>{
-  if(pedidoId&&retornoAbierto.current!==pedidoId){
-    retornoAbierto.current=pedidoId;
-    abrirPedido(pedidoId);
-  }
+  cargarPedidos(1);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[pedidoId]);
+},[categoria,estado,lugarEntrega]);
+
+useEffect(()=>{
+  if(!pedido)busquedaRef.current?.focus();
+},[pedido]);
+
+function limpiarFiltros(){
+  const recargar=!categoria&&!lugarEntrega&&estado==="ACTIVOS";
+  setBuscar("");
+  setCategoria("");
+  setLugarEntrega("");
+  setEstado("ACTIVOS");
+  if(recargar)cargarPedidos(1,true);
+  busquedaRef.current?.focus();
+}
 
   function limpiarOperacion(){
   setOperacion("");
@@ -436,19 +450,37 @@ export default function PedidosMonasterio() {
                     <option key={valor} value={valor}>{texto}</option>
                   ))}
                 </select>
+
+                <label className="pm-campo">
+                  Lugar de entrega
+                <select value={lugarEntrega}
+                    disabled={cargando}
+                    onChange={e=>setLugarEntrega(e.target.value)}>
+                  <option value="">TODOS</option>
+                  <option value="RUBIO">RUBIO</option>
+                  <option value="SAN CRISTÓBAL">SAN CRISTÓBAL</option>
+                </select>
+              </label>
+
               </label>
               <label className="pm-campo">
                 Número o cliente
-                <input value={buscar}
-                  onChange={e => setBuscar(e.target.value)}
-                  onKeyDown={e => {
-                    if (e.key === "Enter") cargarPedidos(1);
-                  }} />
+                <input
+                    ref={busquedaRef}
+                    value={buscar}
+                    onChange={e=>setBuscar(e.target.value)}
+                    onKeyDown={e=>{
+                    if(e.key==="Enter"&&!cargando){
+                      e.preventDefault();
+                      cargarPedidos(1);
+                    }
+                  }}
+                />
               </label>
             </div>
             <div className="pm-acciones">
               <button className="pm-boton" disabled={cargando}
-                onClick={() => cargarPedidos(1)}>BUSCAR</button>
+                onClick={limpiarFiltros}>LIMPIAR FILTROS</button>
               <button className="pm-boton" disabled={cargando}
                 onClick={() => {
                   setBuscar("");

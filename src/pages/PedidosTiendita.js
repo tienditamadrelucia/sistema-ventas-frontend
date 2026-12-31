@@ -23,7 +23,8 @@ function fechaHoraPedido(fecha=new Date()){
     hora:valor.toLocaleTimeString("es-VE",{timeZone:"America/Caracas",hour:"2-digit",minute:"2-digit",hourCycle:"h23"})
   };
 }
-
+const [lugarEntrega,setLugarEntrega]=useState("SAN CRISTÓBAL");
+const busquedaRef=useRef(null);
 const CATEGORIAS = [
   "ORNAMENTOS",
   "MANUALIDADES",
@@ -372,64 +373,54 @@ export default function PedidosTiendita() {
   // CONSULTAR PEDIDOS
   // =====================================================
 
-  async function cargarPedidos(numeroPagina = 1, limpiar = false) {
-    setCargando(true);
-    setError("");
-
-    try {
-      const filtros = {
-        sede: SEDE,
-        estado: limpiar ? "ACTIVOS" : estado,
-        pagina: numeroPagina,
-        limite: 50
-      };
-
-      if (!limpiar && categoria) {
-        filtros.categoria = categoria;
+  async function cargarPedidos(numeroPagina=1,limpiar=false){
+  setCargando(true);
+  setError("");
+  try{
+    const filtros={
+      sede:SEDE,
+      estado:limpiar?"ACTIVOS":estado,
+      pagina:numeroPagina,
+      limite:50
+    };
+    if(!limpiar&&categoria)filtros.categoria=categoria;
+    if(limpiar){filtros.lugarEntrega="SAN CRISTÓBAL";
+      }else if(lugarEntrega){filtros.lugarEntrega=lugarEntrega;
       }
+    if(!limpiar&&buscar.trim())filtros.buscar=buscar.trim();
 
-      if (!limpiar && buscar.trim()) {
-        filtros.buscar = buscar.trim();
-      }
-
-      const datos = await listarPedidos(filtros);
-
-      setPedidos(datos.pedidos || []);
-      alertasPedidos(SEDE)
+    const datos=await listarPedidos(filtros);
+    setPedidos(datos.pedidos||[]);
+    alertasPedidos(SEDE)
       .then(r=>setPendientesFacturacion(r.contadores?.pendientesFacturacion??null))
       .catch(()=>setPendientesFacturacion(null));
-      setPagina(datos.pagina || numeroPagina);
-      setTotalPaginas(datos.totalPaginas || 1);
-
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setCargando(false);
-    }
+    setPagina(datos.pagina||numeroPagina);
+    setTotalPaginas(datos.totalPaginas||1);
+  }catch(e){
+    setError(e.message);
+  }finally{
+    setCargando(false);
   }
-
-  useEffect(() => {
-    cargarPedidos(1);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [categoria, estado]);
+}
 
   useEffect(()=>{
-  if(pedidoRetorno&&retornoAbierto.current!==pedidoRetorno){
-    retornoAbierto.current=pedidoRetorno;
-    abrirPedido(pedidoRetorno);
-  }
+  cargarPedidos(1);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-},[pedidoRetorno]);
+},[categoria,estado,lugarEntrega]);
 
-  function limpiarFiltros() {
-    setBuscar("");
-    setCategoria("");
-    setEstado("ACTIVOS");
+useEffect(()=>{
+  if(!pedido)busquedaRef.current?.focus();
+},[pedido]);
 
-    if (!categoria && estado === "ACTIVOS") {
-      cargarPedidos(1, true);
-    }
-  }
+  function limpiarFiltros(){
+  const recargar=!categoria&&lugarEntrega==="SAN CRISTÓBAL"&&estado==="ACTIVOS";
+  setBuscar("");
+  setCategoria("");
+  setLugarEntrega("SAN CRISTÓBAL");
+  setEstado("ACTIVOS");
+  if(recargar)cargarPedidos(1,true);
+  busquedaRef.current?.focus();
+}
 
   // =====================================================
   // LIMPIAR OPERACIONES
@@ -1072,17 +1063,31 @@ const despachosPendientes = directa ? [] : envios.filter(
                       {texto}
                     </option>
                   ))}
+                </select>                
+                </label>
+
+                <label className="pt-campo">
+                    Lugar de entrega
+                <select value={lugarEntrega}
+                    disabled={cargando}
+                    onChange={e=>setLugarEntrega(e.target.value)}>
+                  <option value="">TODOS</option>
+                  <option value="RUBIO">RUBIO</option>
+                  <option value="SAN CRISTÓBAL">SAN CRISTÓBAL</option>
                 </select>
               </label>
 
               <label className="pt-campo">
                 Número o cliente
-
                 <input
-                  value={buscar}
-                  onChange={e => setBuscar(e.target.value)}
-                  onKeyDown={e => {
-                    if (e.key === "Enter") cargarPedidos(1);
+                  ref={busquedaRef}
+                    value={buscar}
+                    onChange={e=>setBuscar(e.target.value)}
+                    onKeyDown={e=>{
+                    if(e.key==="Enter"&&!cargando){
+                      e.preventDefault();
+                      cargarPedidos(1);
+                    }
                   }}
                 />
               </label>
