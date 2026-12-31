@@ -23,8 +23,6 @@ function fechaHoraPedido(fecha=new Date()){
     hora:valor.toLocaleTimeString("es-VE",{timeZone:"America/Caracas",hour:"2-digit",minute:"2-digit",hourCycle:"h23"})
   };
 }
-const [lugarEntrega,setLugarEntrega]=useState("SAN CRISTÓBAL");
-const busquedaRef=useRef(null);
 const CATEGORIAS = [
   "ORNAMENTOS",
   "MANUALIDADES",
@@ -148,6 +146,7 @@ function AlertaDuplicidadPedido({alerta,procesando,error,onCerrar,onAutorizar}){
   const [decisiones,setDecisiones]=useState({});
   const [motivo,setMotivo]=useState("");
   const [errorLocal,setErrorLocal]=useState("");
+
   useEffect(()=>{
     const anterior=document.activeElement;
     dialogo.current?.focus();
@@ -156,6 +155,7 @@ function AlertaDuplicidadPedido({alerta,procesando,error,onCerrar,onAutorizar}){
   useEffect(()=>{
     if(procesando)dialogo.current?.focus();
   },[procesando]);
+  
   function controlarTeclado(e){
     if(e.key==="Escape"){
       e.preventDefault();
@@ -174,6 +174,7 @@ function AlertaDuplicidadPedido({alerta,procesando,error,onCerrar,onAutorizar}){
       e.preventDefault();primero.focus();
     }
   }
+  
   const grupos=Array.from(alerta.coincidencias.reduce((mapa,c)=>{
     const id=String(c.articuloPedidoId);
     const lista=mapa.get(id)||[];
@@ -181,6 +182,7 @@ function AlertaDuplicidadPedido({alerta,procesando,error,onCerrar,onAutorizar}){
     mapa.set(id,lista);
     return mapa;
   },new Map()).entries());
+  
   function confirmar(){
     if(procesando||!alerta.esAdministrador)return;
     setErrorLocal("");
@@ -188,6 +190,7 @@ function AlertaDuplicidadPedido({alerta,procesando,error,onCerrar,onAutorizar}){
       setErrorLocal("Indique el motivo de la autorización.");
       return;
     }
+  
     const articulos=[];
     const usadas=new Set();
     for(const [id,lista] of grupos){
@@ -207,6 +210,7 @@ function AlertaDuplicidadPedido({alerta,procesando,error,onCerrar,onAutorizar}){
         return;
       }
     }
+  
     if(!alerta.revision||!articulos.length){
       setErrorLocal("No se pudo identificar la revisión. Cierre y consulte nuevamente.");
       return;
@@ -218,6 +222,7 @@ function AlertaDuplicidadPedido({alerta,procesando,error,onCerrar,onAutorizar}){
       articulos
     });
   }
+  
   return (
     <div className="pt-fondo-duplicidad">
       <div ref={dialogo} className="pt-duplicidad" role="dialog" aria-modal="true"
@@ -338,6 +343,8 @@ export default function PedidosTiendita() {
   const [envios, setEnvios] = useState([]);
 
   const [categoria, setCategoria] = useState("");
+  const [lugarEntrega,setLugarEntrega]=useState("SAN CRISTÓBAL");
+  const busquedaRef=useRef(null);
   const [estado, setEstado] = useState("ACTIVOS");
   const [buscar, setBuscar] = useState("");
   const [pagina, setPagina] = useState(1);
