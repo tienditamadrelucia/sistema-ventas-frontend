@@ -55,6 +55,16 @@ function MenuMovil({sede}){
   const nombre=localStorage.getItem("usuarioNombre")||"Usuario";
 
   useEffect(()=>{
+  alert(
+    "Ancho pantalla: "+window.screen.width+
+    "\nAncho aplicación: "+window.innerWidth+
+    "\nAlto aplicación: "+window.innerHeight+
+    "\nEscala: "+window.visualViewport?.scale+
+    "\nAncho contenido: "+document.documentElement.scrollWidth
+  );
+},[]);
+
+  useEffect(()=>{
     const zoom=document.body.style.zoom;
     document.body.style.zoom="1";
     return()=>{document.body.style.zoom=zoom;};
