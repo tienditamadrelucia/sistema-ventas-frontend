@@ -92,3 +92,55 @@
 .sv-movil-pendiente{
   font-size:16px;
 }
+
+.sv-movil{
+  display:flex;
+  flex-direction:column;
+  min-height:100vh;
+  min-height:100dvh;
+  padding-bottom:0;
+}
+
+.sv-movil-contenido{
+  flex:1;
+  display:flex;
+  flex-direction:column;
+  width:100%;
+  max-width:none;
+  padding:12px;
+  gap:12px;
+}
+
+.sv-movil-seccion{
+  flex:1;
+  display:flex;
+  flex-direction:column;
+}
+
+.sv-movil button.sv-movil-seccion-titulo,
+.sv-movil-no-disponible{
+  flex:1;
+}
+
+.sv-movil button,
+.sv-movil button.sv-movil-seccion-titulo,
+.sv-movil-no-disponible strong{
+  font-size:24px;
+  font-weight:bold;
+}
+
+.sv-movil-contenido > button{
+  flex:1;
+  min-height:65px;
+}
+
+html:has(.sv-movil),
+body:has(.sv-movil),
+#root:has(.sv-movil){
+  width:100%!important;
+  min-width:0!important;
+  max-width:100%!important;
+  margin:0!important;
+  padding:0!important;
+  zoom:1!important;
+}
