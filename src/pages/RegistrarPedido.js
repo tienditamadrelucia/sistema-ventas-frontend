@@ -1,11 +1,11 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {useNavigate,useLocation} from "react-router-dom";
 import Encabezado from "../components/Encabezado";
 import { buscarClientesPedidos } from "../services/clientes";
 import {
   productosParaPedidos, crearPedido, modificarPedido,
   agregarFotografiasPedido, retirarFotografiaPedido,
-  enviarPedidoMonasterio, consultarPedido
+  enviarPedidoMonasterio, consultarPedido, buscarFacturaOrigen
 } from "../services/pedidosAPI";
 import FormularioArticuloPedido from "../components/FormularioArticuloPedido";
 import "./RegistrarPedido.css";
@@ -51,6 +51,21 @@ export default function RegistrarPedido({ sede = "TIENDITA" }) {
   const [procesando, setProcesando] = useState(false);
   const [mensaje, setMensaje] = useState("");
   const [error, setError] = useState("");
+  const [numeroFacturaOrigen,setNumeroFacturaOrigen]=useState("");
+  const [consultaFactura,setConsultaFactura]=useState(null);
+  const [cantidadesFactura,setCantidadesFactura]=useState({});
+  const [facturaOrigen,setFacturaOrigen]=useState(null);
+  const [confirmarPendiente,setConfirmarPendiente]=useState(false);
+  const buscandoFacturaRef=useRef(false);
+  const guardandoPedidoRef=useRef(false);
+  const clienteRef=useRef(null);
+  const telefonoRef=useRef(null);
+  const fechaEntregaRef=useRef(null);
+  const horaEntregaRef=useRef(null);
+  const lugarEntregaRef=useRef(null);
+  const foco=ref=>requestAnimationFrame(()=>ref.current?.focus());
+  const avanzar=(e,ref)=>{if(e.key==="Enter"&&!e.nativeEvent?.isComposing){e.preventDefault();foco(ref);}};
+  useEffect(()=>{if(!pedidoId)clienteRef.current?.focus();},[pedidoId]);
   const enviado = Boolean(pedidoGuardado && pedidoGuardado.estado !== "SIN_ENVIAR");
   const bloqueado = procesando || enviado || buscandoClientes;
   const admiteFotos = articulos.some(a => CATEGORIAS_FOTOS.includes(a.categoria));
@@ -89,10 +104,50 @@ export default function RegistrarPedido({ sede = "TIENDITA" }) {
   });
   return()=>{vigente=false;};
 },[pedidoId,sede,navigate]);
+  // IMPORTAR ARTÍCULOS DE UNA FACTURA SIN REPETIR EL COBRO
+  async function consultarFactura(){
+    if(bloqueado||buscandoFacturaRef.current||pedidoGuardado||facturaOrigen)return;
+    setError("");setMensaje("");
+    if(!/^\d+$/.test(numeroFacturaOrigen.trim())){setError("Ingrese un número de factura válido.");return;}
+    if(articulos.length||articulo.productoId||indiceEdicion!==null){setError("Cargue la factura antes de agregar artículos manualmente.");return;}
+    buscandoFacturaRef.current=true;setProcesando(true);setConsultaFactura(null);setConfirmarPendiente(false);
+    try{
+      const {origen}=await buscarFacturaOrigen(numeroFacturaOrigen.trim(),sede);
+      setConsultaFactura(origen);
+      setCantidadesFactura(Object.fromEntries(origen.filas.map(f=>[f.vendidoId,"0"])));
+    }catch(err){setError(err.message);}
+    finally{buscandoFacturaRef.current=false;setProcesando(false);}
+  }
+  function cargarFactura(){
+    if(bloqueado||!consultaFactura||facturaOrigen)return;
+    setError("");
+    try{
+      if(!confirmarPendiente)throw new Error("Confirme que los artículos seleccionados todavía no se han entregado.");
+      const filas=consultaFactura.filas.filter(f=>Number(cantidadesFactura[f.vendidoId])>0);
+      if(!filas.length)throw new Error("Indique la cantidad de los artículos que desea convertir en pedido.");
+      if(filas.length>100)throw new Error("El pedido admite hasta 100 artículos.");
+      const nuevos=filas.map(f=>{
+        const n=Number(cantidadesFactura[f.vendidoId]);
+        if(f.motivo||!Number.isFinite(n)||n<=0||n>f.disponible||Math.round(n*1e6)/1e6!==n)throw new Error("Revise la cantidad de "+f.descripcion+".");
+        return {...articuloInicial(),productoId:f.productoId,codigo:f.codigo,descripcion:f.descripcion,medida:f.medida,categoria:f.categoria,
+          tipoFormulario:f.tipoFormulario,cantidad:n,vendidoOrigenId:f.vendidoId,
+          presentacion:f.tipoFormulario==="EMPLATADO"?"EMPLATADO CALIENTE":""};
+      });
+      if(articulos.length||articulo.productoId)throw new Error("Inicie un pedido vacío antes de importar la factura.");
+      seleccionarCliente(consultaFactura.cliente);setModoCliente("REGISTRADO");
+      setFormulario(prev=>({...prev,lugarEntrega:sede==="MONASTERIO"?"RUBIO":"SAN CRISTÓBAL"}));
+      setArticulos(nuevos);
+      setFacturaOrigen({...consultaFactura,solicitudId:crypto.randomUUID()});
+      setConsultaFactura(null);
+      setMensaje("Factura "+consultaFactura.factura+" cargada. Complete los datos de entrega y las características de los artículos.");
+      foco(fechaEntregaRef);
+    }catch(err){setError(err.message);}
+  }
   function cambiarCampo(campo, valor) {
     setFormulario(prev => ({ ...prev, [campo]: valor }));
   }
   function cambiarModoCliente(modo) {
+    if(facturaOrigen){setError("El cliente debe ser el de la factura.");return;}
     setModoCliente(modo);
     setBuscarCliente("");
     setClientes([]);
@@ -164,12 +219,14 @@ export default function RegistrarPedido({ sede = "TIENDITA" }) {
     return () => { vigente = false; };
   }, [categoria, sede]);
   function cambiarCategoria(valor) {
+    if(articulo.vendidoOrigenId){setError("No puede cambiar el producto importado de la factura. Retire esa fila si no corresponde.");return;}
     setCategoria(valor);
     setArticulo(articuloInicial());
     setIndiceEdicion(null);
     setError("");
   }
   function seleccionarProducto(id) {
+    if(articulo.vendidoOrigenId){setError("No puede cambiar el producto importado de la factura.");return;}
     const producto = productos.find(p => p._id === id);
     if (!producto) {
       setArticulo(articuloInicial());
@@ -425,6 +482,16 @@ export default function RegistrarPedido({ sede = "TIENDITA" }) {
     throw new Error("Agregue o termine de editar el artículo antes de guardar.");
   }
   if (!articulos.length) throw new Error("Agregue al menos un artículo al pedido.");
+  if(facturaOrigen&&!pedidoGuardado){
+    if(String(formulario.clienteId)!==String(facturaOrigen.cliente._id))throw new Error("Seleccione el cliente de la factura.");
+    if(formulario.lugarEntrega!==(sede==="MONASTERIO"?"RUBIO":"SAN CRISTÓBAL"))throw new Error("El lugar de entrega debe corresponder a la sede de la factura.");
+    const importados=articulos.filter(a=>a.vendidoOrigenId);
+    if(!importados.length)throw new Error("Conserve al menos un artículo de la factura o inicie un pedido nuevo.");
+    for(const a of importados){
+      const f=facturaOrigen.filas.find(f=>f.vendidoId===a.vendidoOrigenId);
+      if(!f||String(a.productoId)!==String(f.productoId)||!(a.cantidad>0)||a.cantidad>f.disponible)throw new Error("Revise la cantidad de "+a.descripcion+".");
+    }
+  }
   if (fotografias.length && !admiteFotos) {
     throw new Error("Retire las fotografías generales antes de guardar este pedido.");
   }
@@ -443,7 +510,12 @@ export default function RegistrarPedido({ sede = "TIENDITA" }) {
     horaEntrega: formulario.horaEntrega,
     lugarEntrega: formulario.lugarEntrega,
     observaciones: formulario.observaciones,
-    articulos: articulos.map(({ fotografias, ...item }) => item)
+    articulos: articulos.map(({fotografias,vendidoOrigenId,...item})=>item),
+    ...(facturaOrigen&&!pedidoGuardado?{facturaOrigen:{
+      factura:facturaOrigen.factura,ventaId:facturaOrigen.ventaId,version:facturaOrigen.version,
+      solicitudId:facturaOrigen.solicitudId,confirmarPendiente:true,
+      asignaciones:articulos.filter(a=>a.vendidoOrigenId).map(a=>({vendidoId:a.vendidoOrigenId,cantidad:Number(a.cantidad)}))
+    }}:{})
   };
 }
   // CARGAR FOTOGRAFÍAS EN GRUPOS DE SEIS
@@ -504,6 +576,7 @@ export default function RegistrarPedido({ sede = "TIENDITA" }) {
     ]);
     setArticulos(prev => guardado.articulos.map(item => ({
       ...item,
+      vendidoOrigenId:prev.find(art=>art._id===item._id)?.vendidoOrigenId,
       fotografias: [
         ...(item.fotografias || []),
         ...(prev.find(art => art._id === item._id)?.fotografias || [])
@@ -515,14 +588,15 @@ export default function RegistrarPedido({ sede = "TIENDITA" }) {
 }
   // GUARDAR PEDIDO
   async function guardarPedido() {
-  if (bloqueado) return;
+  if (bloqueado||guardandoPedidoRef.current) return;
+  guardandoPedidoRef.current=true;
   setProcesando(true);
   setError("");
   setMensaje("");
   try {
     const guardado = await guardarBorrador();
     if(sede==="MONASTERIO"){
-      const confirmacion=`Pedido ${guardado.numeroFormateado} registrado correctamente.`;
+      const confirmacion=`Pedido ${guardado.numeroFormateado} registrado correctamente.`+(guardado.facturacion?.facturas?.length?" Factura(s): "+guardado.facturacion.facturas.map(f=>f.factura).join(", ")+".":"");
       limpiarFormulario();
       if(pedidoId)navigate(location.pathname,{replace:true,state:null});
       setMensaje(confirmacion);
@@ -534,12 +608,13 @@ export default function RegistrarPedido({ sede = "TIENDITA" }) {
   } catch (err) {
     setError(err.message);
   } finally {
+    guardandoPedidoRef.current=false;
     setProcesando(false);
   }
 }
   // ENVIAR AL MONASTERIO
   async function enviarMonasterio() {
-  if (bloqueado || sede !== "TIENDITA") return;
+  if (bloqueado || guardandoPedidoRef.current || sede !== "TIENDITA") return;
   setError("");
   setMensaje("");
   try {
@@ -549,6 +624,7 @@ export default function RegistrarPedido({ sede = "TIENDITA" }) {
     return;
   }
   if (!window.confirm("¿Confirma que desea guardar y enviar este pedido al Monasterio?")) return;
+  guardandoPedidoRef.current=true;
   setProcesando(true);
   try {
     const guardado = await guardarBorrador();
@@ -560,6 +636,7 @@ export default function RegistrarPedido({ sede = "TIENDITA" }) {
   } catch (err) {
     setError(err.message);
   } finally {
+    guardandoPedidoRef.current=false;
     setProcesando(false);
   }
 }
@@ -575,7 +652,9 @@ export default function RegistrarPedido({ sede = "TIENDITA" }) {
     setIndiceEdicion(null);
     setFotografias([]);
     setPedidoGuardado(null);
+    setNumeroFacturaOrigen("");setConsultaFactura(null);setFacturaOrigen(null);setCantidadesFactura({});setConfirmarPendiente(false);
     setError("");
+    foco(clienteRef);
   }
   // REGISTRAR OTRO PEDIDO
   function nuevoPedido() {
@@ -615,8 +694,37 @@ export default function RegistrarPedido({ sede = "TIENDITA" }) {
           ? "PENDIENTE"
           : pedidoGuardado?.estado?.replace(/_/g, " ") || "NUEVO PEDIDO"
         }</p>
+        {pedidoGuardado?.facturacion?.facturas?.length>0&&<p><strong>Facturación:</strong> {pedidoGuardado.facturacion.estado?.replace(/_/g," ")} · {pedidoGuardado.facturacion.facturas.map(f=>"#"+f.factura+" ("+f.estado+")").join(", ")}</p>}
       </div>
       {sede==="MONASTERIO"&&mensaje&&<p className="rp-exito" role="status">{mensaje}</p>}
+      {/* FACTURA DE ORIGEN (OPCIONAL) */}
+      {!pedidoId&&!pedidoGuardado&&<fieldset className="rp-seccion" disabled={bloqueado}>
+        <legend>GENERAR PEDIDO DESDE FACTURA (OPCIONAL)</legend>
+        <div className="rp-buscador-cliente">
+          <input aria-label="Número de factura" placeholder="N.º de factura" inputMode="numeric" value={numeroFacturaOrigen}
+            readOnly={Boolean(facturaOrigen)} onChange={e=>{setNumeroFacturaOrigen(e.target.value);setConsultaFactura(null);}}
+            onKeyDown={e=>{if(e.key==="Enter"&&!e.repeat){e.preventDefault();consultarFactura();}}}/>
+          <button type="button" className="rp-boton" disabled={Boolean(facturaOrigen)} onClick={consultarFactura}>BUSCAR FACTURA</button>
+        </div>
+        {facturaOrigen&&<p><strong>Factura {facturaOrigen.factura}:</strong> {facturaOrigen.cliente.nombreCompleto}. Los artículos importados quedarán vinculados al guardar.</p>}
+        {consultaFactura&&<>
+          <p><strong>Cliente:</strong> {consultaFactura.cliente.nombreCompleto}</p>
+          <p>Indique la cantidad pendiente de entrega de cada artículo. Deje 0 para no incluirlo.</p>
+          <div className="rp-tabla-contenedor"><table className="rp-tabla">
+            <thead><tr><th>Producto</th><th>Precio factura ($)</th><th>Ya vinculado</th><th>Disponible</th><th>Cantidad para pedido</th><th>Estado</th></tr></thead>
+            <tbody>{consultaFactura.filas.map(f=><tr key={f.vendidoId}>
+              <td>{f.codigo} — {f.descripcion}</td><td>{Number(f.precio||0).toLocaleString("es-VE",{minimumFractionDigits:2,maximumFractionDigits:3})}</td><td>{f.asignado}</td><td>{f.disponible} {f.medida}</td>
+              <td><input type="number" min="0" max={f.disponible} step="any" aria-label={"Cantidad de "+f.descripcion}
+                disabled={Boolean(f.motivo)} value={cantidadesFactura[f.vendidoId]??"0"}
+                onFocus={e=>e.target.select()} onChange={e=>setCantidadesFactura(prev=>({...prev,[f.vendidoId]:e.target.value}))}
+                onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();const campos=[...e.currentTarget.closest("table").querySelectorAll("input:not(:disabled)")];const sig=campos[campos.indexOf(e.currentTarget)+1];sig?.focus();}}}/></td>
+              <td>{f.motivo|| (f.descontado?"Descuento anticipado: se trasladará a la entrega":"Pendiente de entrega")}</td>
+            </tr>)}</tbody>
+          </table></div>
+          <label><input type="checkbox" checked={confirmarPendiente} onChange={e=>setConfirmarPendiente(e.target.checked)}/> Confirmo que los artículos seleccionados aún no han sido entregados al cliente.</label>
+          <div className="rp-acciones"><button type="button" className="rp-boton" disabled={!confirmarPendiente} onClick={cargarFactura}>CARGAR ARTÍCULOS</button></div>
+        </>}
+      </fieldset>}
       {/* DATOS DEL CLIENTE */}
       <fieldset className="rp-seccion" disabled={bloqueado}>
         <legend>DATOS DEL CLIENTE</legend>
@@ -638,7 +746,7 @@ export default function RegistrarPedido({ sede = "TIENDITA" }) {
           <div className="rp-campo">
             <label>Buscar por nombre, identificación o teléfono</label>
             <div className="rp-buscador-cliente">
-              <input value={buscarCliente}
+              <input ref={clienteRef} value={buscarCliente}
                 placeholder="Escriba los datos del cliente..."
                 onChange={e => {
                   setBuscarCliente(e.target.value);
@@ -697,7 +805,7 @@ export default function RegistrarPedido({ sede = "TIENDITA" }) {
           </div>
           <div className="rp-campo">
             <label>Teléfono de contacto *</label>
-            <input type="tel" value={formulario.telefono}
+            <input ref={telefonoRef} onKeyDown={e=>avanzar(e,fechaEntregaRef)} type="tel" value={formulario.telefono}
               onChange={e => cambiarCampo("telefono", e.target.value)} />
           </div>
           {modoCliente === "REGISTRADO" && formulario.clienteId && (
@@ -720,18 +828,18 @@ export default function RegistrarPedido({ sede = "TIENDITA" }) {
         <div className="rp-grid-dos">
           <div className="rp-campo">
             <label>Fecha de entrega *</label>
-            <input type="date" min={fechaActualVenezuela()}
+            <input ref={fechaEntregaRef} onKeyDown={e=>avanzar(e,horaEntregaRef)} type="date" min={fechaActualVenezuela()}
               value={formulario.fechaEntrega}
               onChange={e => cambiarCampo("fechaEntrega", e.target.value)} />
           </div>
           <div className="rp-campo">
             <label>Hora de entrega *</label>
-            <input type="time" value={formulario.horaEntrega}
+            <input ref={horaEntregaRef} onKeyDown={e=>avanzar(e,lugarEntregaRef)} type="time" value={formulario.horaEntrega}
               onChange={e => cambiarCampo("horaEntrega", e.target.value)} />
           </div>
           <div className="rp-campo">
             <label>Lugar de entrega *</label>
-            <select value={formulario.lugarEntrega}
+            <select ref={lugarEntregaRef} disabled={Boolean(facturaOrigen)} value={formulario.lugarEntrega}
               onChange={e => cambiarCampo("lugarEntrega", e.target.value)} required>
               <option value="">SELECCIONE</option>
               <option value="RUBIO">RUBIO</option>
@@ -786,7 +894,7 @@ export default function RegistrarPedido({ sede = "TIENDITA" }) {
                 <tr key={item._id || i}>
                   <td>{i + 1}</td>
                   <td>{item.codigo}</td>
-                  <td className="rp-izquierda">{item.descripcion}</td>
+                  <td className="rp-izquierda">{item.descripcion}{item.vendidoOrigenId&&<div><small>Factura {facturaOrigen?.factura||"vinculada"}</small></div>}</td>
                   <td>{item.categoria}</td>
                   <td>{item.cantidad}</td>
                   <td>{item.medida}</td>

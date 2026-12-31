@@ -180,3 +180,10 @@ export function guardarConfiguracionPedidos(datos,sede=datos?.sede||"TIENDITA"){
     body:JSON.stringify({...datos,sede})
   });
 }
+// BÚSQUEDA DIRECTA ENTRE VENTAS Y PEDIDOS
+export function buscarPedidoParaFacturar(numero,sede){
+  return solicitar(`/para-facturar/${encodeURIComponent(numero)}${parametros({sede})}`);
+}
+export function buscarFacturaOrigen(factura,sede){
+  return solicitar(`/factura-origen/${encodeURIComponent(factura)}${parametros({sede})}`);
+}

@@ -326,6 +326,7 @@ export default function useFilasVenta({
     actualizar(actuales =>
       actuales.map(fila => {
         if (fila.id !== id) return fila;
+        if(fila.original?.pedidoId&&["codigo","categoria"].includes(campo))return fila;
 
         if (
           campo === "codigo" ||
@@ -372,7 +373,7 @@ export default function useFilasVenta({
       fila => fila.id === id
     );
 
-    if (!anterior) return;
+    if (!anterior||anterior.original?.pedidoId) return;
 
     const solicitud = anterior.solicitud + 1;
 
@@ -576,7 +577,7 @@ export default function useFilasVenta({
     ];
 
     if (siguiente) {
-      enfocar(siguiente.id, "codigo");
+      enfocar(siguiente.id,siguiente.original?.pedidoId?"cantidad":"codigo");
     }
 
     setMensaje("");
@@ -611,7 +612,7 @@ export default function useFilasVenta({
       filasRef.current[indice + 1];
 
     if (siguiente) {
-      enfocar(siguiente.id, "codigo");
+      enfocar(siguiente.id,siguiente.original?.pedidoId?"cantidad":"codigo");
     } else {
       agregarFila();
     }

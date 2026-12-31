@@ -872,3 +872,9 @@
     width: 38px;
   }
 }
+/* Buscador de pedidos y origen de cada renglón */
+.registro-venta{--rv-principal:#84B09C}
+.registro-venta.rv-monasterio{--rv-principal:#B8862D}
+.registro-venta .rv-buscar-pedido{display:flex;align-items:end;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.registro-venta .rv-buscar-pedido>.rv-campo{flex:1;min-width:130px}
+.registro-venta .rv-origen-pedido{display:block;background:var(--rv-cabecera);font-weight:bold;padding:3px 5px;margin-top:3px;border-radius:3px;color:#000}

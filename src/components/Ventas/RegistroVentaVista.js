@@ -94,6 +94,16 @@ export default function RegistroVentaVista({
                 <h2>Datos de la factura</h2>
 
                 <div className="rv-contenido">
+                  <div className="rv-buscar-pedido">
+                    <label className="rv-campo">N.º de pedido (opcional)
+                      <input ref={r.pedido} value={d.numeroPedido} placeholder="Ej. 78 o PED-000078"
+                        disabled={!d.puedeBuscarPedido} onChange={e=>a.cambiarNumeroPedido(e.target.value)}
+                        onKeyDown={e=>conEnter(e,a.buscarPedido)} />
+                    </label>
+                    <button type="button" className="rv-boton-principal" disabled={!d.puedeBuscarPedido}
+                      onClick={a.buscarPedido}>AGREGAR PEDIDO</button>
+                  </div>
+                  {d.mensajePedido&&<p className="rv-nota" role="status">{d.mensajePedido}</p>}
                   <div className="rv-factura">
                     <label className="rv-campo">
                       Fecha
@@ -286,6 +296,7 @@ export default function RegistroVentaVista({
                             <td>
                               <input
                                 ref={ref("codigo")}
+                                disabled={Boolean(fila.original?.pedidoId)}
                                 aria-label={
                                   "Código, fila " +
                                   (index + 1)
@@ -315,6 +326,7 @@ export default function RegistroVentaVista({
                             <td>
                               <select
                                 ref={ref("categoria")}
+                                disabled={Boolean(fila.original?.pedidoId)}
                                 aria-label={
                                   "Categoría, fila " +
                                   (index + 1)
@@ -356,6 +368,7 @@ export default function RegistroVentaVista({
                             <td>
                               <select
                                 ref={ref("producto")}
+                                disabled={Boolean(fila.original?.pedidoId)}
                                 aria-label={
                                   "Producto, fila " +
                                   (index + 1)
@@ -403,6 +416,7 @@ export default function RegistroVentaVista({
                                   </option>
                                 ))}
                               </select>
+                              {fila.original?.pedidoId&&<small className="rv-origen-pedido">Pedido {fila.original.pedidoNumero}</small>}
                             </td>
 
                             <td

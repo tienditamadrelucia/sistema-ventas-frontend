@@ -13,6 +13,7 @@ import ModalTasas from "../components/Tasas/ModalTasas";
 import { cargarTasasPorFecha } from "../services/ser_tasas";
 import { obtenerFechaVenezuela } from "../utils/fechaVenezuela";
 import RegistroVentaVista from "../components/Ventas/RegistroVentaVista";
+import {buscarPedidoParaFacturar} from "../services/pedidosAPI";
 import useFilasVenta from "../components/Ventas/useFilasVenta";
 
 const normalizarNombrePedido=valor=>String(valor||"")
@@ -27,6 +28,11 @@ const Ventas = () => {
   const clientePedidoCargadoRef=useRef(false);
   const [productosCargados,setProductosCargados]=useState(false);
   const [errorPedido,setErrorPedido]=useState("");
+  const [numeroPedido,setNumeroPedido]=useState("");
+  const [pedidosCargados,setPedidosCargados]=useState({});
+  const [mensajePedido,setMensajePedido]=useState("");
+  const buscandoPedidoRef=useRef(false);
+  const numeroPedidoRef=useRef(null);
 
   const sedeActual =
     localStorage.getItem("sede") || "TIENDITA";
@@ -167,7 +173,6 @@ const Ventas = () => {
   JSON.stringify({
     fecha,
     sede:sedeActual,
-    pedidoId:pedidoVenta?.id||null,
     identificacion,
     listaFactura,
     iva
@@ -270,6 +275,7 @@ const Ventas = () => {
   // CARGAR DATOS INICIALES
   useEffect(() => {
     generarHora();
+    if(!pedidoVenta)enfocarCampo(identificacionRef);
     cargarClientes();
     cargarCategoriasYProductos();
 
@@ -323,6 +329,7 @@ useEffect(()=>{
       !Number.isFinite(precio)||precio<=0)return null;
     return {
       idProducto:p._id,
+      pedidoId:String(pedidoVenta.id),pedidoNumero:pedidoVenta.numero,
       codigo:p.codigo,
       descripcion:p.descripcion,
       cantidad,
@@ -337,6 +344,7 @@ useEffect(()=>{
   }
   pedidoCargadoRef.current=true;
   setListaFactura(filas);
+  setPedidosCargados(prev=>({...prev,[String(pedidoVenta.id)]:pedidoVenta}));
   setErrorPedido("");
   // eslint-disable-next-line react-hooks/exhaustive-deps
 },[pedidoVenta,productosCargados,listaProductos,sedeActual]);
@@ -357,39 +365,75 @@ useEffect(()=>{
   // eslint-disable-next-line react-hooks/exhaustive-deps
 },[pedidoVenta,listaClientes]);
 
-// COMPROBAR LA FACTURACIÓN DEL PEDIDO
-const validarPedidoVenta=()=>{
-  if(!pedidoVenta)return true;
-  if(!pedidoCargadoRef.current||errorPedido||pedidoVenta.sede!==sedeActual||venta){
-    alert(errorPedido||"No se pudo preparar la factura del pedido. Regrese y consulte el pedido.");
-    return false;
-  }
-  const coincide=clienteSeleccionado&&(
-    pedidoVenta.clienteId
-      ?String(clienteSeleccionado._id)===String(pedidoVenta.clienteId)
-      :normalizarNombrePedido(clienteSeleccionado.nombreCompleto)===normalizarNombrePedido(pedidoVenta.cliente)
-  );
-  if(!coincide||!identificacion||identificacion!==clienteSeleccionado.identificacion){
-    alert("Seleccione el cliente correspondiente al pedido: "+pedidoVenta.cliente);
-    return false;
-  }
-  const limites=new Map(pedidoVenta.pendientes.map(a=>[
-    String(a.productoId),Math.round(Number(a.cantidad)*1e6)
-  ]));
-  const cantidades=new Map();
-  for(const fila of listaFactura){
-    const clave=String(fila.idProducto);
-    const cantidad=Number(fila.cantidad);
-    const precio=Number(fila.precioVenta);
-    const unidades=Math.round(cantidad*1e6);
-    const acumulado=(cantidades.get(clave)||0)+unidades;
-    if(!Number.isSafeInteger(unidades)||unidades<=0||
-      !Number.isFinite(precio)||precio<=0||
-      !limites.has(clave)||acumulado>limites.get(clave)){
-      alert("La factura contiene productos o cantidades que no corresponden a lo pendiente del pedido.");
-      return false;
+// AGREGAR OTRO PEDIDO A LA FACTURA SIN PERDER LAS FILAS EXISTENTES
+const coincideClientePedido=(pedido,c)=>Boolean(c&&(
+  pedido.clienteId?String(c._id)===String(pedido.clienteId):
+  normalizarNombrePedido(c.nombreCompleto)===normalizarNombrePedido(pedido.cliente)
+));
+const buscarPedidoVenta=async()=>{
+  if(procesando||buscandoPedidoRef.current||guardandoOperacionRef.current)return;
+  setMensajePedido("");
+  const avisar=mensaje=>setMensajePedido(mensaje);
+  if(venta||pagoData?.preparado||operacionPendienteRef.current)return avisar("Termine o descarte la operación actual antes de cargar otro pedido.");
+  if(!productosCargados||!listaClientes.length)return avisar("Espere a que termine de cargar el catálogo y los clientes.");
+  if(editorFilas.pendientes)return avisar("Complete o quite la fila incompleta antes de agregar el pedido.");
+  if(!numeroPedido.trim())return avisar("Escriba el número de pedido.");
+  buscandoPedidoRef.current=true;
+  setProcesando(true);
+  try{
+    const {pedido}=await buscarPedidoParaFacturar(numeroPedido.trim(),sedeActual);
+    const facturas=pedido.facturas?.map(f=>"#"+f.factura+" ("+f.estado+")").join(", ");
+    if(!pedido.pendientes.length)throw new Error("El pedido ya está facturado"+(facturas?": "+facturas:".")+" No se volverá a facturar.");
+    if(listaFactura.some(f=>f.pedidoId===String(pedido.id)))throw new Error("Este pedido ya está cargado en la factura.");
+    let cliente=clienteSeleccionado;
+    if(cliente){
+      if(!coincideClientePedido(pedido,cliente)||identificacion!==cliente.identificacion)
+        throw new Error("El pedido corresponde a otro cliente. No se pueden mezclar clientes.");
+    }else{
+      const coincidencias=listaClientes.filter(c=>coincideClientePedido(pedido,c));
+      if(coincidencias.length!==1)throw new Error("Seleccione primero el cliente del pedido: "+pedido.cliente+".");
+      cliente=coincidencias[0];
+      if(identificacion&&identificacion!==cliente.identificacion)throw new Error("La identificación ingresada no coincide con el cliente del pedido.");
     }
-    cantidades.set(clave,acumulado);
+    const filas=pedido.pendientes.map(a=>{
+      const p=listaProductos.find(p=>String(p._id)===String(a.productoId));
+      const cantidad=Number(a.cantidad),precio=Number(p?.venta);
+      if(!p||!Number.isFinite(cantidad)||cantidad<=0||!Number.isFinite(precio)||precio<=0)
+        throw new Error("Revise catálogo o precio del producto "+a.descripcion+".");
+      return {idProducto:p._id,codigo:p.codigo,descripcion:p.descripcion,cantidad,precioVenta:precio,descuento:0,total:cantidad*precio,pedidoId:String(pedido.id),pedidoNumero:pedido.numero};
+    });
+    setClienteSeleccionado(cliente);
+    setIdentificacion(cliente.identificacion||"");
+    setNombreCliente(cliente.nombreCompleto||"");
+    setPedidosCargados(prev=>({...prev,[String(pedido.id)]:pedido}));
+    setListaFactura(prev=>[...prev,...filas]);
+    setNumeroPedido("");
+    avisar("Pedido "+pedido.numero+" agregado."+(facturas?" Facturas anteriores: "+facturas+".":"")+" Puede agregar otros pedidos del mismo cliente o artículos de venta directa.");
+  }catch(error){avisar(error.message);}
+  finally{buscandoPedidoRef.current=false;setProcesando(false);enfocarCampo(numeroPedidoRef);}
+};
+const validarPedidoVenta=()=>{
+  if(pedidoVenta&&(!pedidoCargadoRef.current||errorPedido||pedidoVenta.sede!==sedeActual||venta)){
+    alert(errorPedido||"No se pudo preparar la factura del pedido. Regrese y consulte el pedido.");return false;
+  }
+  if(pedidoVenta&&!listaFactura.some(f=>f.pedidoId===String(pedidoVenta.id))){
+    alert("La factura no contiene artículos del pedido desde el que ingresó.");return false;
+  }
+  const acumulados=new Map();
+  for(const fila of listaFactura){
+    if(!fila.pedidoId)continue;
+    const pedido=pedidosCargados[fila.pedidoId];
+    if(!pedido||venta||!coincideClientePedido(pedido,clienteSeleccionado)||identificacion!==clienteSeleccionado.identificacion){
+      alert("El cliente o pedido de la factura no coincide. Revise la selección.");return false;
+    }
+    const clave=fila.pedidoId+":"+String(fila.idProducto);
+    const limite=pedido.pendientes.find(a=>String(a.productoId)===String(fila.idProducto));
+    const unidades=Math.round(Number(fila.cantidad)*1e6);
+    const total=(acumulados.get(clave)||0)+unidades;
+    if(!limite||!Number.isSafeInteger(unidades)||unidades<=0||total>Math.round(Number(limite.cantidad)*1e6)){
+      alert("La cantidad de "+fila.descripcion+" supera lo pendiente del pedido "+pedido.numero+".");return false;
+    }
+    acumulados.set(clave,total);
   }
   return true;
 };
@@ -1119,7 +1163,6 @@ const validarPedidoVenta=()=>{
 
     try {
       const operacion = {
-        pedidoId:pedidoVenta?.id||null,
         ventaId:venta?._id||null,
 
         versionVenta: venta
@@ -1144,6 +1187,7 @@ const validarPedidoVenta=()=>{
 
         items: listaFactura.map(item => ({
           productoId: item.idProducto,
+          ...(item.pedidoId?{pedidoId:item.pedidoId}:{}),
           cantidad: Number(item.cantidad),
           precio: Number(item.precioVenta),
           dscto: Number(item.descuento || 0),
@@ -1216,6 +1260,7 @@ const validarPedidoVenta=()=>{
       setIdPagoExistente(null);
       setIdVueltoExistente(null);
       setListaFactura([]);
+      setPedidosCargados({});setNumeroPedido("");setMensajePedido("");
       setModoCredito(false);
       setNumeroFactura("");
       setIva(0);
@@ -1233,6 +1278,7 @@ const validarPedidoVenta=()=>{
       alert(
         "Venta guardada correctamente. Factura N° " +
         data.factura +
+        (listaFactura.some(f=>f.pedidoId)?"\nPedidos asociados: "+[...new Set(listaFactura.filter(f=>f.pedidoId).map(f=>f.pedidoNumero))].join(", "):"") +
         (
           avisosInventario.length
             ? "\n\nALERTA DE INVENTARIO:\n" +
@@ -1324,7 +1370,7 @@ const validarPedidoVenta=()=>{
   };
 
   const pagarFactura = async () => {
-    if(pedidoVenta){
+    if(pedidoVenta||listaFactura.some(f=>f.pedidoId)){
       alert("Para asociar una factura existente, regrese al pedido y use VINCULAR FACTURA.");
       return;
     }
@@ -1559,6 +1605,7 @@ const validarPedidoVenta=()=>{
     limpiarCliente();
     limpiarProducto(false);
     setListaFactura([]);
+    setPedidosCargados({});setNumeroPedido("");setMensajePedido("");
     setVenta(null);
     setNumeroFactura("");
     setIva(0);
@@ -1597,6 +1644,7 @@ const validarPedidoVenta=()=>{
       <RegistroVentaVista
         datos={{
           editorFilas,
+          numeroPedido,mensajePedido,puedeBuscarPedido:!venta&&!pagoData?.preparado,
           sedeActual,
           esMonasterio,
           fecha,
@@ -1632,6 +1680,7 @@ const validarPedidoVenta=()=>{
         }}
 
         referencias={{
+          pedido:numeroPedidoRef,
           fecha: fechaRef,
           identificacion: identificacionRef,
           cliente: nombreClienteRef,
@@ -1646,6 +1695,7 @@ const validarPedidoVenta=()=>{
         }}
 
         acciones={{
+          cambiarNumeroPedido:setNumeroPedido,buscarPedido:buscarPedidoVenta,
           cambiarFecha: cambiarFechaVenta,
           buscarFactura: pagarFactura,
 
