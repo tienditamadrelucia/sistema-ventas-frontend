@@ -1,6 +1,6 @@
 import React,{useEffect,useRef,useState} from "react";
 import {Navigate,useNavigate} from "react-router-dom";
-import {solicitarMovil,normalizar,moneda} from "../services/operacionMovilAPI";
+import {solicitarMovil,normalizar} from "../services/operacionMovilAPI";
 import {obtenerFechaVenezuela} from "../utils/fechaVenezuela";
 import {AvisoOperacion} from "./PreventaMovil";
 import "./OperacionMovil.css";
@@ -12,22 +12,98 @@ const q=v=>v===""||v==null?NaN:Number(v);
 const fechaTexto=v=>String(v||"").slice(0,10).split("-").reverse().join("/");
 const cant=(v,dec=3)=>Number(v||0).toLocaleString("es-VE",{maximumFractionDigits:dec});
 const igual=(a,b)=>String(a)===String(b);
-const coincidencia=(a,b)=>normalizar(a.descripcion)===normalizar(b.descripcion)&&normalizar(a.medida)===normalizar(b.medida);
+const unidadesEnteras=(p,n)=>normalizar(p?.medida)!=="UNIDAD"||Number.isInteger(n);
+const validaCantidad=(n,cero=false)=>Number.isFinite(n)&&n>=0&&(cero||n>0)&&n<=1000000&&Math.round(n*1e6)/1e6===n;
+const destinoVacio=(cantidadOrigen="")=>({productoId:"",cantidad:"",cantidadOrigen});
+const compatibles=(a,catalogo)=>catalogo.filter(p=>!a.origenTipo||(p.origen||"COMPRADO")===a.origenTipo);
+const magnitudValida=(a,d,p)=>{
+  const f={KILO:["MASA",1000],GRAMO:["MASA",1],LITRO:["VOLUMEN",1],METRO:["LONGITUD",1]};
+  const o=f[normalizar(a.medida)],t=f[normalizar(p.medida)];
+  return !o||!t||o[0]!==t[0]||Math.abs(q(d.cantidadOrigen)*o[1]-q(d.cantidad)*t[1])<=0.000001;
+};
+const necesitaConversion=(a,r,catalogo)=>r.destinos.some(d=>{
+  const p=catalogo.find(p=>igual(p._id,d.productoId));
+  return p&&(normalizar(p.medida)!==normalizar(a.medida)||q(d.cantidad)!==q(d.cantidadOrigen));
+});
+function repartoValido(a,r,catalogo){
+  const n=q(r.cantidadRecibida);
+  if(!validaCantidad(n,true)||!unidadesEnteras(a,n)||n>a.cantidad||(n!==a.cantidad&&!r.observaciones.trim()))return false;
+  if(!n)return r.destinos.length===0;
+  if(!r.destinos.length||new Set(r.destinos.map(d=>d.productoId)).size!==r.destinos.length)return false;
+  return r.destinos.every(d=>{
+    const p=compatibles(a,catalogo).find(x=>igual(x._id,d.productoId));
+    return p&&validaCantidad(q(d.cantidad))&&unidadesEnteras(p,q(d.cantidad))&&validaCantidad(q(d.cantidadOrigen))&&magnitudValida(a,d,p);
+  })&&r.destinos.reduce((n,d)=>n+Math.round(q(d.cantidadOrigen)*1e6),0)===Math.round(n*1e6)&&(!necesitaConversion(a,r,catalogo)||r.conversion.trim().length>0);
+}
+function BuscarDestino({productos,sel,escoger,sugeridos,disabled}){
+  const [busqueda,setBusqueda]=useState("");
+  const lista=productos.filter(p=>igual(p._id,sel)||normalizar(p.codigo+" "+p.descripcion).includes(normalizar(busqueda)));
+  const ordenados=[...lista].sort((a,b)=>Number(sugeridos.includes(String(b._id)))-Number(sugeridos.includes(String(a._id))));
+  return <><label>Buscar por código o descripción<input value={busqueda} disabled={disabled} onChange={e=>setBusqueda(e.target.value)}/></label>
+    <label>Producto real en Tiendita<select value={sel} disabled={disabled} onChange={e=>escoger(e.target.value)}><option value="">Seleccione</option>{ordenados.map(p=><option key={p._id} value={p._id}>{sugeridos.includes(String(p._id))?"Sugerido · ":""}{p.codigo} · {p.descripcion} ({p.medida})</option>)}</select></label></>;
+}
 function CampoCantidad({valor,cambiar,min=0,step="any",titulo,disabled=false,max}){
   return <label>{titulo}<input type="number" inputMode="decimal" value={valor??""} min={min} step={step} max={max} onChange={e=>cambiar(e.target.value)} disabled={disabled}/></label>;
 }
 function EtiquetaCheck({checked,onChange,disabled,children}){
   return <label className="op-check"><input type="checkbox" checked={checked===true} onChange={e=>onChange(e.target.checked)} disabled={disabled}/>{children}</label>;
 }
+function OtroRecibido({a,r,catalogo,sugeridos,admin,ocupado,cambiar}){
+  const actualizar=patch=>cambiar({...patch,revisado:false});
+  const cambiarDestino=(i,patch)=>actualizar({destinos:r.destinos.map((d,j)=>i===j?{...d,...patch}:d)});
+  const cuenta=r?.destinos.reduce((s,d)=>s+(Number(d.cantidadOrigen)||0),0)||0;
+  const disponibles=compatibles(a,catalogo);
+  const cambiarCantidad=v=>{
+    let destinos=r.destinos;
+    if(q(v)===0)destinos=[];
+    else if(!destinos.length)destinos=[destinoVacio(v)];
+    else if(destinos.length===1){
+      const d=destinos[0],p=disponibles.find(p=>igual(p._id,d.productoId));
+      destinos=[{...d,cantidadOrigen:v,cantidad:p&&normalizar(p.medida)===normalizar(a.medida)&&q(d.cantidad)===q(d.cantidadOrigen)?v:d.cantidad}];
+    }
+    actualizar({cantidadRecibida:v,destinos});
+  };
+  return <div className="op-item"><div className="op-item-cab">{a.catalogoOrigen?"Monasterio":"Envío anterior"} · {a.codigo} · {a.descripcion}</div>
+    <strong>Enviados: {cant(a.cantidad,6)} {a.medida}</strong>{r?<><CampoCantidad titulo={"Recibidos físicamente ("+a.medida+")"} valor={r.cantidadRecibida} max={a.cantidad} disabled={ocupado} cambiar={cambiarCantidad}/>
+      {q(r.cantidadRecibida)!==a.cantidad&&<label>Motivo de diferencia<input value={r.observaciones} disabled={ocupado} onChange={e=>actualizar({observaciones:e.target.value})}/></label>}
+      {q(r.cantidadRecibida)>0&&<>
+        {r.destinos.map((d,i)=>{
+          const p=disponibles.find(p=>igual(p._id,d.productoId));
+          const lista=disponibles.filter(p=>igual(d.productoId,p._id)||!r.destinos.some((z,j)=>j!==i&&igual(z.productoId,p._id)));
+          return <div className="op-item" key={i}>
+            <BuscarDestino productos={lista} sel={d.productoId} sugeridos={sugeridos} disabled={ocupado} escoger={v=>{
+              const p=disponibles.find(p=>igual(p._id,v));
+              cambiarDestino(i,{productoId:v,cantidad:p&&normalizar(p.medida)===normalizar(a.medida)?d.cantidadOrigen:""});
+            }}/>
+            {r.destinos.length>1&&<CampoCantidad titulo={"Cantidad de origen utilizada ("+a.medida+")"} valor={d.cantidadOrigen} disabled={ocupado} cambiar={v=>cambiarDestino(i,{cantidadOrigen:v,cantidad:p&&normalizar(p.medida)===normalizar(a.medida)&&q(d.cantidad)===q(d.cantidadOrigen)?v:d.cantidad})}/>}
+            {p&&<><CampoCantidad titulo={"Cantidad a ingresar ("+p.medida+")"} valor={d.cantidad} disabled={ocupado} cambiar={v=>cambiarDestino(i,{cantidad:v})}/>
+              {q(d.cantidad)>0&&q(d.cantidadOrigen)>0&&(q(d.cantidad)!==q(d.cantidadOrigen)||normalizar(p.medida)!==normalizar(a.medida))&&<small>Equivalencia: 1 {p.medida} de destino = {cant(q(d.cantidadOrigen)/q(d.cantidad),9)} {a.medida} de origen.</small>}
+              {q(d.cantidad)>0&&q(d.cantidadOrigen)>0&&!magnitudValida(a,d,p)&&<small>Las cantidades no corresponden a la equivalencia física de las unidades.</small>}</>}
+            {r.destinos.length>1&&<button className="op-quitar" disabled={ocupado} onClick={()=>{
+              const ds=r.destinos.filter((_,j)=>i!==j);
+              actualizar({destinos:ds.length===1?[{...ds[0],cantidadOrigen:r.cantidadRecibida}]:ds});
+            }}>QUITAR PRESENTACIÓN</button>}
+          </div>;
+        })}
+        {r.destinos.length<20&&<button className="op-secundario" disabled={ocupado} onClick={()=>actualizar({destinos:[...r.destinos,destinoVacio()]})}>AGREGAR OTRA PRESENTACIÓN</button>}
+        {r.destinos.length>1&&<strong>Distribuido: {cant(cuenta,6)} de {cant(r.cantidadRecibida,6)} {a.medida}</strong>}
+        {necesitaConversion(a,r,catalogo)&&<label>Equivalencia o explicación de la conversión<textarea value={r.conversion} placeholder="Ej.: 1 kilo = 4 bolsas de 250 g" maxLength={2000} disabled={ocupado} onChange={e=>actualizar({conversion:e.target.value})}/></label>}
+      </>}
+      {admin&&<label>Justificación (sólo si existe una entrada manual igual)<input value={r.autorizacionManual} disabled={ocupado} onChange={e=>actualizar({autorizacionManual:e.target.value})}/></label>}
+      {!repartoValido(a,r,catalogo)&&<small>Complete las cantidades, seleccione los productos reales y justifique diferencias o conversiones.</small>}
+      <EtiquetaCheck checked={r.revisado} disabled={ocupado||!repartoValido(a,r,catalogo)} onChange={v=>cambiar({revisado:v})}>REVISADO</EtiquetaCheck>
+    </>:a.cantidadRecibida!==undefined&&<><span>Recibidos: {cant(a.cantidadRecibida,6)} {a.medida} · {a.observacionesRecepcion}</span>{a.destinos?.map(d=><div className="op-item" key={d.productoId}><strong>Tiendita · {d.codigo} · {d.descripcion}</strong><span>{cant(d.cantidad,6)} {d.medida} · Equivalente a {cant(d.cantidadOrigen,6)} {a.medida} de origen</span></div>)}{a.conversion&&<span>Conversión: {a.conversion}</span>}</>}
+  </div>;
+}
 export default function EnviosUnificados({modo="salida"}){
   const navigate=useNavigate(),sede=localStorage.getItem("sede"),admin=localStorage.getItem("rolUsuario")==="ADMINISTRADOR";
   const salida=modo==="salida",recibir=modo==="recepcion",esMonasterio=sede===M;
-  const [opciones,setOpciones]=useState(vacio),[grupos,setGrupos]=useState([]),[catalogo,setCatalogo]=useState([]);
+  const [opciones,setOpciones]=useState(vacio),[grupos,setGrupos]=useState([]),[catalogo,setCatalogo]=useState([]),[catalogoOrdinario,setCatalogoOrdinario]=useState([]),[sugerencias,setSugerencias]=useState({});
   const [advertenciaHuevos,setAdvertenciaHuevos]=useState("");
   const [buscarPedido,setBuscarPedido]=useState(""),[pedidos,setPedidos]=useState([]);
   const [huevos,setHuevos]=useState([]),[grupo,setGrupo]=useState(""),[unidades,setUnidades]=useState("");
   const [lote,setLote]=useState(""),[saldos,setSaldos]=useState([]),[pollo,setPollo]=useState(""),[peso,setPeso]=useState(""),[presentaciones,setPresentaciones]=useState(""),[pollos,setPollos]=useState([]);
-  const [buscarOtro,setBuscarOtro]=useState(""),[producto,setProducto]=useState(null),[origen,setOrigen]=useState(""),[cantidad,setCantidad]=useState(""),[otros,setOtros]=useState([]);
+  const [buscarOtro,setBuscarOtro]=useState(""),[producto,setProducto]=useState(null),[origen,setOrigen]=useState("EXISTENCIAS"),[cantidad,setCantidad]=useState(""),[otros,setOtros]=useState([]);
   const [nuevo,setNuevo]=useState(false),[np,setNp]=useState(productoNuevo);
   const [fotos,setFotos]=useState([]),[observaciones,setObservaciones]=useState(""),[ocupado,setOcupado]=useState(false),[aviso,setAviso]=useState(null);
   const [envios,setEnvios]=useState([]),[estado,setEstado]=useState(recibir?"EN_TRANSITO":"TODOS"),[pagina,setPagina]=useState(1),[paginas,setPaginas]=useState(1),[detalle,setDetalle]=useState(null);
@@ -50,6 +126,12 @@ export default function EnviosUnificados({modo="salida"}){
       setGrupos(h.grupos||[]);setAdvertenciaHuevos(h.advertenciaInventario||(!h.configuracion?"El módulo de huevos aún no está configurado.":""));
     }catch(e){setGrupos([]);setAdvertenciaHuevos(e.message);}
   };
+  const cargarRecepcion=async(envioId="")=>{
+    const c=await solicitarMovil(R+"/catalogo-recepcion"+(envioId?"?envioId="+envioId:""));
+    setCatalogo(c.pollos);setCatalogoOrdinario(c.productos);setSugerencias(c.sugerencias||{});
+    setOpciones(o=>({...o,categorias:c.categorias,actividades:c.actividades}));
+    return c;
+  };
   const listar=async(e=estado,p=pagina)=>{
     const d=await solicitarMovil(R+"?sede="+sede+"&estado="+e+"&pagina="+p);
     setEnvios(d.envios);setPaginas(d.paginas);setPagina(d.pagina);
@@ -61,9 +143,7 @@ export default function EnviosUnificados({modo="salida"}){
       else{
         await listar(recibir?"EN_TRANSITO":"TODOS",1);
         if(recibir){
-          const p=await solicitarMovil("/productos?sede=TIENDITA");
-          if(!Array.isArray(p))throw new Error("No se pudo cargar el catálogo de Tiendita.");
-          setCatalogo(p.filter(x=>x.origen==="PRODUCCION_MONASTERIO"));
+          await cargarRecepcion();
         }
       }
     });
@@ -104,21 +184,23 @@ export default function EnviosUnificados({modo="salida"}){
     const n=q(cantidad);
     if(!producto||!(n>0)||!Number.isFinite(n)||Math.round(n*1e6)/1e6!==n||(normalizar(producto.medida)==="UNIDAD"&&!Number.isInteger(n)))return avisar("Seleccione el producto y una cantidad válida.",true);
     if(otros.some(x=>igual(x.productoId,producto._id)))return avisar("Este producto ya está agregado.",true);
-    if(producto.origen!=="PRODUCCION_MONASTERIO"&&!origen)return avisar("Seleccione el producto de origen para trasladar existencias.",true);
-    const o=opciones.origenes.find(x=>igual(x._id,origen));
-    setOtros(prev=>[...prev,{productoId:producto._id,descripcion:producto.descripcion,codigo:producto.codigo,medida:producto.medida,cantidad:n,origenId:origen||null,nombreOrigen:o?.descripcion}]);
-    setProducto(null);setOrigen("");setCantidad("");setBuscarOtro("");
+    if(origen==="PRODUCCION_DIRECTA"&&producto.origen!=="PRODUCCION_MONASTERIO")return avisar("Sólo la producción propia puede enviarse directamente.",true);
+    setOtros(prev=>[...prev,{productoId:producto._id,descripcion:producto.descripcion,codigo:producto.codigo,medida:producto.medida,cantidad:n,catalogoOrigen:true,modoOrigen:origen}]);
+    setProducto(null);setOrigen("EXISTENCIAS");setCantidad("");setBuscarOtro("");
   };
   const crear=()=>ejecutar(async()=>{
     if(np.generaParticipacion==="")throw new Error("Indique si el producto genera participación.");
-    const d=await solicitarMovil(R+"/productos",{...np,venta:q(np.venta),generaParticipacion:np.generaParticipacion==="SI",valorParticipacion:np.generaParticipacion==="SI"?q(np.valorParticipacion):0});
-    setOpciones(o=>({...o,productos:[...o.productos,d.producto]}));setProducto(d.producto);setBuscarOtro(d.producto.descripcion);setOrigen("");setNuevo(false);setNp(productoNuevo);avisar("Producto registrado: "+d.producto.codigo+". Agregue la cantidad a enviar.");
+    const d=await solicitarMovil(R+"/productos",{...np,sede,venta:q(np.venta),generaParticipacion:np.generaParticipacion==="SI",valorParticipacion:np.generaParticipacion==="SI"?q(np.valorParticipacion):0});
+    if(salida){
+      setOpciones(o=>({...o,origenes:[...o.origenes,d.producto]}));setProducto(d.producto);setBuscarOtro(d.producto.descripcion);setOrigen("PRODUCCION_DIRECTA");
+    }else setCatalogoOrdinario(o=>[...o,d.producto]);
+    setNuevo(false);setNp(productoNuevo);avisar("Producto registrado: "+d.producto.codigo+". "+(salida?"Agregue la cantidad a enviar.":"Seleccione el producto en la recepción."));
   });
   const despachar=()=>ejecutar(async()=>{
     if(!haySalida)throw new Error("Agregue mercancía.");
     const datos={pedidos:pedidos.map(p=>({id:p.id,version:p.version,articulos:p.articulos.filter(a=>Number(a.cantidad)>0).map(a=>({articuloId:a.articuloId,cantidad:q(a.cantidad)}))})),
       huevos:huevos.map(h=>({grupoId:h.grupoId,unidades:h.unidades})),pollos:pollos.map(l=>({loteId:l.loteId,detalles:l.detalles.map(a=>({productoId:a.productoId,pesoKg:a.pesoKg,cantidadPresentaciones:a.cantidadPresentaciones}))})),
-      otros:otros.map(a=>({productoId:a.productoId,cantidad:a.cantidad,origenId:a.origenId})),observaciones};
+      otros:otros.map(a=>({productoId:a.productoId,cantidad:a.cantidad,catalogoOrigen:true,modoOrigen:a.modoOrigen})),observaciones};
     if(datos.pedidos.some(p=>!p.articulos.length))throw new Error("Seleccione al menos un artículo por pedido; quite los pedidos que no envía.");
     if(pedidos.length&&!fotos.length)throw new Error("Adjunte al menos una fotografía de los pedidos.");
     const firma=JSON.stringify(datos);
@@ -135,24 +217,30 @@ export default function EnviosUnificados({modo="salida"}){
     }catch(e){if(e.status>=400&&e.status<500)claveSalida.current=null;throw e;}
   });
   const abrir=envio=>ejecutar(async()=>{
-    const d=(await solicitarMovil(R+"/"+envio._id+"?sede="+sede)).envio;setDetalle(d);setDuplicidad(null);claveRecepcion.current=null;
-    if(!recibir||d.estado!=="EN_TRANSITO"){setRecepcion(null);return;}
+    const d=(await solicitarMovil(R+"/"+envio._id+"?sede="+sede)).envio;
+    const c=recibir&&d.estado==="EN_TRANSITO"?await cargarRecepcion(d._id):null;
+    setDetalle(d);setDuplicidad(null);setNuevo(false);claveRecepcion.current=null;
+    if(!c){setRecepcion(null);return;}
     // No hay casillas marcadas de antemano; la empleada comprueba cada artículo.
     setRecepcion({
       pedidos:d.pedidos.map(p=>({id:p.id,articulos:p.articulos.map(a=>({articuloPedidoId:a.articuloPedidoId,cantidadRecibida:a.cantidad,revisado:false,observaciones:""}))})),
       huevos:d.huevos.map(h=>({id:h.id,recibidos:h.unidades,partidos:0,faltantes:0,revisado:false,motivo:""})),
       pollos:d.pollos.map(l=>({id:l.id,motivoDiferencias:"",detalles:l.detalles.map(a=>{
-        const matches=catalogo.filter(p=>normalizar(p.descripcion)===normalizar(a.descripcionOrigen));
+        const matches=c.pollos.filter(p=>normalizar(p.descripcion)===normalizar(a.descripcionOrigen));
         return {productoOrigenId:a.productoOrigenId,productoDestinoId:matches.length===1?matches[0]._id:"",pesoRecibidoKg:a.pesoEnviadoKg,presentacionesRecibidas:a.presentacionesEnviadas,revisado:false};
       })})),
-      otros:d.otros.map(a=>({productoId:a.productoId,cantidadRecibida:a.cantidad,revisado:false,observaciones:"",autorizacionManual:""})),observaciones:""
+      otros:d.otros.map(a=>{
+        const anterior=a.catalogoOrigen!==true&&c.productos.find(p=>igual(p._id,a.productoId));
+        return {productoId:a.productoId,cantidadRecibida:a.cantidad,revisado:false,observaciones:"",conversion:"",autorizacionManual:"",
+          destinos:[anterior?{productoId:String(anterior._id),cantidad:normalizar(anterior.medida)===normalizar(a.medida)?a.cantidad:"",cantidadOrigen:a.cantidad}:destinoVacio(a.cantidad)]};
+      }),observaciones:""
     });
   });
   const modificar=(grupo,i,patch)=>setRecepcion(r=>({...r,[grupo]:r[grupo].map((x,j)=>j===i?{...x,...patch}:x)}));
   const modificarLinea=(grupo,i,k,clave,patch)=>setRecepcion(r=>({...r,[grupo]:r[grupo].map((x,j)=>j===i?{...x,[clave]:x[clave].map((a,m)=>m===k?{...a,...patch}:a)}:x)}));
   const revisarTodo=()=>{
     const r=recepcion;
-    return r&&r.pedidos.every(p=>p.articulos.every(a=>a.revisado))&&r.huevos.every(h=>h.revisado)&&r.pollos.every(l=>l.detalles.every(a=>a.revisado&&a.productoDestinoId))&&r.otros.every(a=>a.revisado);
+    return r&&r.pedidos.every(p=>p.articulos.every(a=>a.revisado))&&r.huevos.every(h=>h.revisado)&&r.pollos.every(l=>l.detalles.every(a=>a.revisado&&a.productoDestinoId))&&r.otros.every((a,i)=>a.revisado&&repartoValido(detalle.otros[i],a,catalogoOrdinario));
   };
   const confirmar=()=>ejecutar(async()=>{
     if(!revisarTodo())throw new Error("Revise cada artículo y seleccione los productos de destino.");
@@ -160,7 +248,7 @@ export default function EnviosUnificados({modo="salida"}){
       pedidos:r.pedidos.map(p=>({...p,articulos:p.articulos.map(a=>({...a,cantidadRecibida:q(a.cantidadRecibida)}))})),
       huevos:r.huevos.map(h=>({...h,recibidos:q(h.recibidos),partidos:q(h.partidos),faltantes:q(h.faltantes)})),
       pollos:r.pollos.map(l=>({...l,detalles:l.detalles.map(a=>({...a,pesoRecibidoKg:q(a.pesoRecibidoKg),presentacionesRecibidas:a.presentacionesRecibidas===null?null:q(a.presentacionesRecibidas)}))})),
-      otros:r.otros.map(a=>({...a,cantidadRecibida:q(a.cantidadRecibida)}))};
+      otros:r.otros.map(a=>({...a,cantidadRecibida:q(a.cantidadRecibida),destinos:a.destinos.map(d=>({...d,cantidad:q(d.cantidad),cantidadOrigen:q(d.cantidadOrigen)}))}))};
     const firma=JSON.stringify(datos);
     if(claveRecepcion.current&&claveRecepcion.current.firma!==firma)throw new Error("Hay una recepción sin confirmar. Consulte el historial antes de cambiar los datos.");
     if(!claveRecepcion.current)claveRecepcion.current={firma,id:crypto.randomUUID()};
@@ -181,7 +269,17 @@ export default function EnviosUnificados({modo="salida"}){
     setDuplicidad(null);avisar("Decisiones guardadas en pantalla. Confirme la recepción nuevamente.");
   };
   const pedidosFiltrados=opciones.pedidos.filter(p=>!pedidos.some(x=>igual(x.id,p._id))&&(!buscarPedido.trim()||normalizar(p.numero+" "+p.cliente).includes(normalizar(buscarPedido)))).slice(0,20);
-  const otrosFiltrados=buscarOtro.trim()?opciones.productos.filter(p=>normalizar(p.codigo+" "+p.descripcion).includes(normalizar(buscarOtro))).slice(0,25):[];
+  const otrosFiltrados=buscarOtro.trim()?opciones.origenes.filter(p=>normalizar(p.codigo+" "+p.descripcion).includes(normalizar(buscarOtro))).slice(0,25):[];
+  const formularioNuevo=nuevo&&<fieldset><legend>Nuevo producto de producción · {esMonasterio?"Monasterio":"Tiendita"}</legend>
+        <label>Descripción<input value={np.descripcion} onChange={e=>setNp({...np,descripcion:e.target.value})} disabled={ocupado}/></label>
+        <div className="op-barra"><label>Categoría<select value={np.categoria} onChange={e=>setNp({...np,categoria:e.target.value})} disabled={ocupado}><option value="">Seleccione</option>{opciones.categorias.map(c=><option key={c._id} value={c.codigo}>{c.descripcion}</option>)}</select></label>
+        <label>Unidad<select value={np.medida} onChange={e=>setNp({...np,medida:e.target.value})} disabled={ocupado}>{["UNIDAD","KILO","LITRO","METRO","GRAMO","PAQUETE","PAR","CAJA","DOCENA"].map(x=><option key={x}>{x}</option>)}</select></label></div>
+        <CampoCantidad titulo={esMonasterio?"Precio de venta USD (0 si no se vende)":"Precio de venta USD"} valor={np.venta} cambiar={v=>setNp({...np,venta:v})} min={esMonasterio?0:"0.01"} step="0.01" disabled={ocupado}/>
+        <label>Actividad productiva<select value={np.actividadProductiva} onChange={e=>setNp({...np,actividadProductiva:e.target.value})} disabled={ocupado}><option value="">Seleccione</option>{opciones.actividades.map(a=><option key={a._id} value={a._id}>{a.descripcion}</option>)}</select></label>
+        <label>¿Genera participación para el Monasterio?<select value={np.generaParticipacion} onChange={e=>setNp({...np,generaParticipacion:e.target.value})} disabled={ocupado}><option value="">Seleccione</option><option value="SI">Sí</option><option value="NO">No</option></select></label>
+        {np.generaParticipacion==="SI"&&<div className="op-barra"><label>Tipo<select value={np.tipoParticipacion} onChange={e=>setNp({...np,tipoParticipacion:e.target.value})} disabled={ocupado}><option value="PORCENTAJE">Porcentaje</option><option value="MONTO_FIJO">Monto fijo</option></select></label><CampoCantidad titulo={np.tipoParticipacion==="PORCENTAJE"?"Porcentaje":"Monto en USD"} valor={np.valorParticipacion} cambiar={v=>setNp({...np,valorParticipacion:v})} min="0.01" step="0.01" disabled={ocupado}/></div>}
+        <button disabled={ocupado} onClick={crear}>GUARDAR PRODUCTO</button>
+      </fieldset>;
   return <main className={"op-movil"+(esMonasterio?" monasterio":"")}><header><h1>{salida?"SALIDA A TIENDITA":recibir?"RECIBIR MERCANCÍA":"HISTORIAL DE ENVÍOS"}</h1></header><div className="op-contenido">
     <div className="op-barra"><button className="op-volver" disabled={ocupado} onClick={volver}>VOLVER AL MENÚ</button>{salida?<button disabled={ocupado} onClick={()=>{if(!haySalida||window.confirm("¿Descartar la salida sin guardar?"))navigate("/historial-envios");}}>HISTORIAL DE ENVÍOS</button>:<button disabled={ocupado} onClick={()=>ejecutar(()=>listar())}>ACTUALIZAR</button>}</div>
     {salida?<><section><h2>Pedidos</h2><label>Número o cliente<input value={buscarPedido} onChange={e=>setBuscarPedido(e.target.value)} disabled={ocupado} placeholder="Buscar pedido"/></label>
@@ -201,22 +299,14 @@ export default function EnviosUnificados({modo="salida"}){
         {saldo.presentacion!=="SOLO_PESO"&&<CampoCantidad titulo={saldo.presentacion==="PAQUETE_DOS"?"Paquetes de dos":"Piezas"} valor={presentaciones} cambiar={setPresentaciones} min={1} step={1} max={saldo.presentacionesDisponibles} disabled={ocupado}/>}
         <button disabled={ocupado} onClick={agregarPollo}>AGREGAR POLLO</button></div>}</>}
       {pollos.map((l,i)=><div className="op-item" key={l.loteId}><div className="op-item-cab">{l.nombre}</div>{l.detalles.map((a,j)=><div key={a.productoId} className="op-barra"><span>{a.descripcion} · {cant(a.pesoKg)} kg {a.cantidadPresentaciones!==null?"· "+a.cantidadPresentaciones+" presentaciones":""}</span><button className="op-quitar" disabled={ocupado} onClick={()=>setPollos(p=>p.map((x,k)=>k===i?{...x,detalles:x.detalles.filter((_,m)=>m!==j)}:x).filter(x=>x.detalles.length))}>QUITAR</button></div>)}</div>)}
-    </section><section><h2>Otros artículos</h2><label>Código o descripción<input value={buscarOtro} onChange={e=>{setBuscarOtro(e.target.value);setProducto(null);setOrigen("");}} disabled={ocupado} placeholder="Buscar en Tiendita"/></label>
-      {!producto&&<div className="op-buscador">{otrosFiltrados.map(p=><button key={p._id} disabled={ocupado} onClick={()=>{setProducto(p);setBuscarOtro(p.descripcion);setOrigen("");}}>{p.codigo} · {p.descripcion}</button>)}</div>}
+    </section><section><h2>Otros artículos</h2><label>Código o descripción<input value={buscarOtro} onChange={e=>{setBuscarOtro(e.target.value);setProducto(null);setOrigen("EXISTENCIAS");}} disabled={ocupado} placeholder="Buscar en Monasterio"/></label>
+      {!producto&&<div className="op-buscador">{otrosFiltrados.map(p=><button key={p._id} disabled={ocupado} onClick={()=>{setProducto(p);setBuscarOtro(p.descripcion);setOrigen("EXISTENCIAS");}}>{p.codigo} · {p.descripcion}</button>)}</div>}
       <button className="op-secundario" disabled={ocupado} onClick={()=>setNuevo(v=>!v)}>{nuevo?"CERRAR REGISTRO":"CREAR PRODUCTO NUEVO"}</button>
-      {nuevo&&<fieldset><legend>Nuevo producto de producción · Tiendita</legend>
-        <label>Descripción<input value={np.descripcion} onChange={e=>setNp({...np,descripcion:e.target.value})} disabled={ocupado}/></label>
-        <div className="op-barra"><label>Categoría<select value={np.categoria} onChange={e=>setNp({...np,categoria:e.target.value})} disabled={ocupado}><option value="">Seleccione</option>{opciones.categorias.map(c=><option key={c._id} value={c.codigo}>{c.descripcion}</option>)}</select></label>
-        <label>Unidad<select value={np.medida} onChange={e=>setNp({...np,medida:e.target.value})} disabled={ocupado}>{["UNIDAD","KILO","LITRO","METRO","GRAMO","PAQUETE","PAR","CAJA","DOCENA"].map(x=><option key={x}>{x}</option>)}</select></label></div>
-        <CampoCantidad titulo="Precio de venta USD" valor={np.venta} cambiar={v=>setNp({...np,venta:v})} min="0.01" step="0.01" disabled={ocupado}/>
-        <label>Actividad productiva<select value={np.actividadProductiva} onChange={e=>setNp({...np,actividadProductiva:e.target.value})} disabled={ocupado}><option value="">Seleccione</option>{opciones.actividades.map(a=><option key={a._id} value={a._id}>{a.descripcion}</option>)}</select></label>
-        <label>¿Genera participación para el Monasterio?<select value={np.generaParticipacion} onChange={e=>setNp({...np,generaParticipacion:e.target.value})} disabled={ocupado}><option value="">Seleccione</option><option value="SI">Sí</option><option value="NO">No</option></select></label>
-        {np.generaParticipacion==="SI"&&<div className="op-barra"><label>Tipo<select value={np.tipoParticipacion} onChange={e=>setNp({...np,tipoParticipacion:e.target.value})} disabled={ocupado}><option value="PORCENTAJE">Porcentaje</option><option value="MONTO_FIJO">Monto fijo</option></select></label><CampoCantidad titulo={np.tipoParticipacion==="PORCENTAJE"?"Porcentaje":"Monto en USD"} valor={np.valorParticipacion} cambiar={v=>setNp({...np,valorParticipacion:v})} min="0.01" step="0.01" disabled={ocupado}/></div>}
-        <button disabled={ocupado} onClick={crear}>GUARDAR PRODUCTO</button>
-      </fieldset>}
-      {producto&&<><strong>{producto.codigo} · {producto.descripcion} · USD ${moneda(producto.venta)}</strong><label>Origen del artículo<select value={origen} onChange={e=>setOrigen(e.target.value)} disabled={ocupado}><option value=""> {producto.origen==="PRODUCCION_MONASTERIO"?"Producción directa (sin existencia registrada)":"Seleccione inventario del Monasterio"}</option>{opciones.origenes.filter(p=>coincidencia(p,producto)&&p.origen===producto.origen).map(p=><option value={p._id} key={p._id}>Traslado de existencias: {p.codigo} · {p.descripcion}</option>)}</select></label>
+      {formularioNuevo}
+      {producto&&<><strong>{producto.codigo} · {producto.descripcion} ({producto.medida})</strong><label>Origen del artículo<select value={origen} onChange={e=>setOrigen(e.target.value)} disabled={ocupado}><option value="EXISTENCIAS">Traslado de existencias del Monasterio</option>{producto.origen==="PRODUCCION_MONASTERIO"&&<option value="PRODUCCION_DIRECTA">Producción directa (sin entrada previa)</option>}</select></label>
+      {origen==="PRODUCCION_DIRECTA"&&<small>Úselo sólo para producción propia no ingresada al inventario; el saldo debe estar en cero.</small>}
       <div className="op-barra"><CampoCantidad titulo={"Cantidad ("+producto.medida+")"} valor={cantidad} cambiar={setCantidad} min="0.000001" disabled={ocupado}/><button disabled={ocupado} onClick={agregarOtro}>AGREGAR ARTÍCULO</button></div></>}
-      {otros.map((a,i)=><div key={a.productoId} className="op-item"><strong>{a.codigo} · {a.descripcion} · {cant(a.cantidad,6)} {a.medida}</strong><span>{a.origenId?"Traslado de existencias":"Producción directa"}</span><button className="op-quitar" disabled={ocupado} onClick={()=>setOtros(l=>l.filter((_,j)=>j!==i))}>QUITAR</button></div>)}
+      {otros.map((a,i)=><div key={a.productoId} className="op-item"><strong>{a.codigo} · {a.descripcion} · {cant(a.cantidad,6)} {a.medida}</strong><span>{a.modoOrigen==="EXISTENCIAS"?"Traslado de existencias":"Producción directa"}</span><button className="op-quitar" disabled={ocupado} onClick={()=>setOtros(l=>l.filter((_,j)=>j!==i))}>QUITAR</button></div>)}
     </section><section><h2>Confirmar salida</h2><div>Pedidos: {pedidos.length} · Grupos de huevos: {huevos.length} · Lotes de pollo: {pollos.length} · Otros artículos: {otros.length}</div><label>Observaciones<textarea value={observaciones} onChange={e=>setObservaciones(e.target.value)} disabled={ocupado} maxLength={2000}/></label>
       <button disabled={ocupado||!haySalida} onClick={()=>{if(window.confirm("¿Despachar toda esta mercancía hacia Tiendita?"))despachar();}}>ENVIAR A TIENDITA</button>
     </section></>:<section><label>Estado<select value={estado} disabled={ocupado} onChange={e=>{setEstado(e.target.value);setDetalle(null);setRecepcion(null);ejecutar(()=>listar(e.target.value,1));}}>{["EN_TRANSITO","RECIBIDO","RECIBIDO_CON_DIFERENCIAS","TODOS"].map(x=><option key={x} value={x}>{x.replaceAll("_"," ")}</option>)}</select></label>
@@ -232,9 +322,8 @@ export default function EnviosUnificados({modo="salida"}){
       {detalle.pollos.map((l,i)=><div className="op-item" key={l.id}><div className="op-item-cab">Pollo · {l.nombre} · {l.numeroEnvio}</div>{l.detalles.map((a,j)=>{const r=recepcion?.pollos[i]?.detalles[j],hist=l.recepcion?.find(x=>igual(x.productoOrigenId,a.productoOrigenId));return <div className="op-item" key={a.productoOrigenId}><strong>{a.descripcionOrigen} · {cant(a.pesoEnviadoKg)} kg {a.presentacionesEnviadas!==null?"· "+a.presentacionesEnviadas+" presentaciones":""}</strong>{r?<><label>Producto en Tiendita<select value={r.productoDestinoId} disabled={ocupado} onChange={e=>modificarLinea("pollos",i,j,"detalles",{productoDestinoId:e.target.value,revisado:false})}><option value="">Seleccione</option>{catalogo.filter(p=>normalizar(p.medida)==="KILO").map(p=><option key={p._id} value={p._id}>{p.codigo} · {p.descripcion}</option>)}</select></label><CampoCantidad titulo="Kilos recibidos" valor={r.pesoRecibidoKg} step="0.001" disabled={ocupado} cambiar={v=>modificarLinea("pollos",i,j,"detalles",{pesoRecibidoKg:v,revisado:false})}/>
         {a.presentacion!=="SOLO_PESO"&&<CampoCantidad titulo={a.presentacion==="PAQUETE_DOS"?"Paquetes recibidos":"Piezas recibidas"} valor={r.presentacionesRecibidas} step={1} disabled={ocupado} cambiar={v=>modificarLinea("pollos",i,j,"detalles",{presentacionesRecibidas:v,revisado:false})}/>}<EtiquetaCheck checked={r.revisado} disabled={ocupado} onChange={v=>modificarLinea("pollos",i,j,"detalles",{revisado:v})}>REVISADO</EtiquetaCheck></>:hist&&<span>Recibidos: {cant(hist.pesoRecibidoKg)} kg</span>}</div>;})}
         {recepcion&&<label>Motivo si hay diferencias<input disabled={ocupado} value={recepcion.pollos[i].motivoDiferencias} onChange={e=>modificar("pollos",i,{motivoDiferencias:e.target.value})}/></label>}</div>)}
-      {detalle.otros.map((a,i)=>{const r=recepcion?.otros[i];return <div className="op-item" key={a.productoId}><div className="op-item-cab">{a.codigo} · {a.descripcion}</div><strong>Enviados: {cant(a.cantidad,6)} {a.medida}</strong>{r?<><CampoCantidad titulo="Cantidad recibida" valor={r.cantidadRecibida} max={a.cantidad} disabled={ocupado} cambiar={v=>modificar("otros",i,{cantidadRecibida:v,revisado:false})}/>{Number(r.cantidadRecibida)!==a.cantidad&&<label>Motivo de diferencia<input value={r.observaciones} disabled={ocupado} onChange={e=>modificar("otros",i,{observaciones:e.target.value})}/></label>}
-        {admin&&<label>Justificación (sólo si ya existe otra entrada manual igual, verificada)<input value={r.autorizacionManual} disabled={ocupado} onChange={e=>modificar("otros",i,{autorizacionManual:e.target.value})}/></label>}
-        <EtiquetaCheck checked={r.revisado} disabled={ocupado} onChange={v=>modificar("otros",i,{revisado:v})}>REVISADO</EtiquetaCheck></>:a.cantidadRecibida!==undefined&&<span>Recibidos: {cant(a.cantidadRecibida,6)} · {a.observacionesRecepcion}</span>}</div>;})}
+      {recepcion&&detalle.otros.length>0&&<><h3>Otros artículos · productos de Tiendita</h3><button className="op-secundario" disabled={ocupado} onClick={()=>setNuevo(v=>!v)}>{nuevo?"CERRAR REGISTRO":"CREAR PRODUCTO NUEVO EN TIENDITA"}</button>{formularioNuevo}</>}
+      {detalle.otros.map((a,i)=><OtroRecibido key={String(detalle._id)+":"+a.productoId} a={a} r={recepcion?.otros[i]} catalogo={catalogoOrdinario} sugeridos={sugerencias[String(a.productoId)]||[]} admin={admin} ocupado={ocupado} cambiar={v=>modificar("otros",i,v)}/>)}
       {duplicidad&&<fieldset><legend>Posible entrada duplicada</legend>{!duplicidad.esAdministrador?<p>Solicite la revisión de la administradora.</p>:<>{gruposDuplicidad.map(id=>{const cs=duplicidad.coincidencias.filter(a=>a.articuloPedidoId===id);return <label key={id}>{cs[0].descripcion}<select value={decisiones[id]||""} disabled={ocupado} onChange={e=>setDecisiones(x=>({...x,[id]:e.target.value}))}><option value="">Seleccione la decisión</option>{cs.filter(c=>c.candidataVinculacion).map(c=><option key={c.entradaId} value={c.entradaId}>Vincular {c.referencia} · {c.cantidadRegistrada}</option>)}<option value="GENERAR">Generar entrada diferente (justificar)</option></select>{cs.map(c=><small key={c.entradaId}>{c.referencia||"Sin documento"} · {c.cantidadRegistrada} · {c.estado||""}</small>)}</label>;})}<label>Motivo de la autorización<textarea value={motivoDuplicidad} maxLength={500} onChange={e=>setMotivoDuplicidad(e.target.value)} disabled={ocupado}/></label><button disabled={ocupado} onClick={autorizar}>APLICAR DECISIONES</button></>}</fieldset>}
       {recepcion&&<><label>Observaciones de recepción<textarea value={recepcion.observaciones} maxLength={2000} disabled={ocupado} onChange={e=>setRecepcion(r=>({...r,observaciones:e.target.value}))}/></label><button disabled={ocupado||!revisarTodo()||Boolean(duplicidad)} onClick={()=>{if(window.confirm("¿Confirmar toda la recepción y generar las entradas correspondientes?"))confirmar();}}>CONFIRMAR RECEPCIÓN</button></>}
       <button className="op-volver" disabled={ocupado} onClick={()=>{if(!recepcion||window.confirm("¿Cerrar sin confirmar la recepción?")){setDetalle(null);setRecepcion(null);setDuplicidad(null);}}}>CERRAR DETALLE</button>
